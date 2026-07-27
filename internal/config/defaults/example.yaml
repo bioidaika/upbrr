@@ -326,6 +326,10 @@ trackers:
     link_dir_name: ""
     api_key: ""
     announce_url: ""
+  NETHD:
+    link_dir_name: ""
+    announce_url: ""
+    full_mediainfo: false
   OE:
     link_dir_name: ""
     api_key: ""

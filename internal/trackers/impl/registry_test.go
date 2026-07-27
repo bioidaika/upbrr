@@ -75,6 +75,9 @@ func TestNewRegistryIncludesHDB(t *testing.T) {
 	if _, ok := registry.Lookup("NBL"); !ok {
 		t.Fatal("expected NBL definition to be registered")
 	}
+	if _, ok := registry.Lookup("NETHD"); !ok {
+		t.Fatal("expected NETHD definition to be registered")
+	}
 	if _, ok := registry.Lookup("PTS"); !ok {
 		t.Fatal("expected PTS definition to be registered")
 	}
@@ -477,6 +480,7 @@ func TestNewRegistryOwnsUploadArtifactPolicies(t *testing.T) {
 		"IS":    {Source: "https://immortalseed.me"},
 		"MTV":   {Source: "MTV"},
 		"NBL":   {Source: "NBL"},
+		"NETHD": {Source: "[nethd.org] NetHD.org", RequireAnnounce: true},
 		"PHD":   {Source: "PrivateHD", DefaultAnnounce: "https://tracker.privatehd.to/announce"},
 		"PTS":   {Source: "[www.ptskit.org] PTSKIT"},
 		"RTF":   {Source: "sunshine"},
@@ -627,6 +631,55 @@ func TestNewRegistryIncludesVMFPolicies(t *testing.T) {
 	}
 }
 
+func TestNewRegistryIncludesNetHDPolicies(t *testing.T) {
+	t.Parallel()
+
+	registry, err := NewRegistry()
+	if err != nil {
+		t.Fatalf("new registry: %v", err)
+	}
+	descriptor, ok := registry.LookupDescriptor("NETHD")
+	if !ok {
+		t.Fatal("expected NETHD definition to be registered")
+	}
+	if descriptor.Family != trackers.FamilyStandalone {
+		t.Fatalf("NETHD family = %q", descriptor.Family)
+	}
+	if descriptor.BaseURL != "https://nethd.org" {
+		t.Fatalf("NETHD base URL = %q", descriptor.BaseURL)
+	}
+	if descriptor.DescriptionGroup != "nethd" {
+		t.Fatalf("NETHD description group = %q", descriptor.DescriptionGroup)
+	}
+
+	artifact, ok := registry.LookupUploadArtifactPolicy("NETHD")
+	if !ok || artifact.Source != "[nethd.org] NetHD.org" || !artifact.RequireAnnounce {
+		t.Fatalf("NETHD upload artifact policy = %#v, %t", artifact, ok)
+	}
+	identity, ok := registry.LookupTorrentIdentityPolicy("NETHD")
+	if !ok || !slices.Contains(identity.TrackerURLPatterns, "nethd.org") ||
+		!slices.Contains(identity.CommentURLPatterns, "https://nethd.org") ||
+		identity.DetailIDPattern != `(?i)(?:details\.php\?id=|(?:[^/?#]+-)?torrent-)(\d+)` {
+		t.Fatalf("NETHD torrent identity policy = %#v, %t", identity, ok)
+	}
+
+	capability, ok := registry.LookupAuthCapability("NETHD")
+	if !ok || capability.AuthKind != "cookies_and_announce" || !capability.SupportsCookieFile ||
+		capability.SupportsLogin || capability.SupportsAutoLogin || capability.SupportsManual2FA {
+		t.Fatalf("NETHD auth capability = %#v, %t", capability, ok)
+	}
+	authPolicy, ok := registry.LookupAuthPolicy("NETHD")
+	if !ok || authPolicy.ResolveConfigBlocker == nil {
+		t.Fatalf("NETHD auth policy = %#v, %t", authPolicy, ok)
+	}
+	if blocker := authPolicy.ResolveConfigBlocker(config.Config{}, config.TrackerConfig{}); !strings.Contains(blocker, "announce_url") {
+		t.Fatalf("NETHD missing announce blocker = %q", blocker)
+	}
+	if metadata, ok := registry.LookupMetadataPolicy("NETHD"); ok {
+		t.Fatalf("NETHD must not require metadata IDs: %#v", metadata)
+	}
+}
+
 func TestNewRegistryIncludesBHDPolicies(t *testing.T) {
 	registry, err := NewRegistry()
 	if err != nil {
@@ -773,7 +826,7 @@ func TestNewRegistryIncludesAuthResolvers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new registry: %v", err)
 	}
-	for _, tracker := range []string{"BTN", "FF", "FL", "HDB", "MTV", "PTP", "RTF"} {
+	for _, tracker := range []string{"BTN", "FF", "FL", "HDB", "MTV", "NETHD", "PTP", "RTF"} {
 		if _, ok := registry.LookupAuthSessionResolver(tracker); !ok {
 			t.Errorf("expected %s tracker-owned auth resolver", tracker)
 		}
@@ -781,7 +834,7 @@ func TestNewRegistryIncludesAuthResolvers(t *testing.T) {
 		if !ok || capability.TrackerID != tracker {
 			t.Errorf("%s auth capability = %#v, %t", tracker, capability, ok)
 		}
-		if tracker != "HDB" && !capability.SupportsLogin {
+		if tracker != "HDB" && tracker != "NETHD" && !capability.SupportsLogin {
 			t.Errorf("expected %s login capability", tracker)
 		}
 	}
@@ -839,6 +892,15 @@ func TestNewRegistryResolvesHybridAuthRequirements(t *testing.T) {
 				trackers.AuthRequirementUsername,
 				trackers.AuthRequirementPasskey,
 				trackers.AuthRequirementStoredCookie,
+			},
+		},
+		{
+			name:     "NETHD cookie and announce",
+			tracker:  "NETHD",
+			wantMode: "cookies_and_announce",
+			wantFirst: []trackers.AuthRequirement{
+				trackers.AuthRequirementStoredCookie,
+				trackers.AuthRequirementAnnounceURL,
 			},
 		},
 		{

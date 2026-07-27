@@ -392,6 +392,22 @@ var trackerResponsibilityLedger = []trackerResponsibilityRow{
 		principalName:     "name",
 	},
 	{
+		name:              "NETHD",
+		family:            trackers.FamilyStandalone,
+		contentMode:       trackers.UploadContentModeDescription,
+		authMode:          "cookies_and_announce",
+		authOwner:         "standalone/nethd/auth.go",
+		hasAuthResolver:   true,
+		supportsLogin:     false,
+		taxonomyOwner:     "standalone/nethd/taxonomy.go",
+		descriptionOwner:  "standalone/nethd/description.go",
+		mediaOwner:        "standalone/nethd/media.go",
+		descriptionGroup:  "nethd",
+		releaseNamePolicy: "standalone/nethd/v1",
+		projectorVersion:  "standalone-v2",
+		principalName:     "name",
+	},
+	{
 		name:              "PTP",
 		family:            trackers.FamilyStandalone,
 		contentMode:       trackers.UploadContentModeDescription,
@@ -502,8 +518,8 @@ func TestTrackerResponsibilityLedgerCoversEveryBuiltIn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new registry: %v", err)
 	}
-	if len(trackerResponsibilityLedger) != 67 {
-		t.Fatalf("responsibility rows = %d, want 67", len(trackerResponsibilityLedger))
+	if len(trackerResponsibilityLedger) != 68 {
+		t.Fatalf("responsibility rows = %d, want 68", len(trackerResponsibilityLedger))
 	}
 
 	ledgerNames := make([]string, 0, len(trackerResponsibilityLedger))

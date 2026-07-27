@@ -22,6 +22,7 @@ import (
 	"github.com/autobrr/upbrr/internal/trackers/impl/commonhttp"
 	"github.com/autobrr/upbrr/internal/trackers/impl/standalone/btn"
 	"github.com/autobrr/upbrr/internal/trackers/impl/standalone/mtv"
+	"github.com/autobrr/upbrr/internal/trackers/impl/standalone/nethd"
 	"github.com/autobrr/upbrr/internal/trackers/impl/standalone/ptp"
 	"github.com/autobrr/upbrr/internal/trackers/impl/standalone/rtf"
 	"github.com/autobrr/upbrr/internal/trackers/impl/standalone/thr"
@@ -186,6 +187,80 @@ func TestConfigBlockerOwnsStatusCookieImportAndRemoteValidation(t *testing.T) {
 	}
 	if status.State != StateLoginRequired || status.Message != "personal announce_url with passkey is required" {
 		t.Fatalf("blocked validation status = %#v", status)
+	}
+}
+
+func TestNetHDConfigBlockerRejectsInvalidAnnounceBeforeRemoteValidation(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		announceURL string
+		wantMessage string
+	}{
+		{name: "missing announce URL", wantMessage: "announce_url"},
+		{
+			name:        "missing passkey",
+			announceURL: "https://nethd.org/announce.php",
+			wantMessage: "passkey",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := context.Background()
+			dbPath := newTrackerAuthTestDB(t)
+			cfg := config.Config{
+				MainSettings: config.MainSettingsConfig{DBPath: dbPath},
+				Trackers: config.TrackersConfig{Trackers: map[string]config.TrackerConfig{
+					"NETHD": {AnnounceURL: test.announceURL},
+				}},
+			}
+			registry := trackers.NewRegistry()
+			if err := registry.Register(nethd.New()); err != nil {
+				t.Fatalf("register NETHD: %v", err)
+			}
+			service := NewServiceWithRegistryAndLogger(cfg, registry, api.NopLogger{})
+
+			assertBlocked := func(stage string, status api.TrackerAuthStatus) {
+				t.Helper()
+				if status.State != StateLoginRequired || !strings.Contains(status.Message, test.wantMessage) {
+					t.Fatalf("%s status = %#v; want login_required containing %q", stage, status, test.wantMessage)
+				}
+			}
+
+			status, err := service.Status(ctx, "NETHD")
+			if err != nil {
+				t.Fatalf("Status: %v", err)
+			}
+			assertBlocked("configuration", status)
+
+			status, err = service.ImportCookies(ctx, "NETHD", "cookies.json", `{"session":"abc"}`)
+			if err != nil {
+				t.Fatalf("ImportCookies: %v", err)
+			}
+			if status.CookieCount != 1 {
+				t.Fatalf("imported cookie count = %d, want 1", status.CookieCount)
+			}
+			assertBlocked("cookie import", status)
+
+			adapter := &fakeAdapter{
+				capability: api.TrackerAuthCapability{TrackerID: "NETHD", SupportsCookieFile: true},
+				validate: func() (Session, error) {
+					return Session{TrackerID: "NETHD", State: SessionStateReady}, nil
+				},
+			}
+			service.adapters["NETHD"] = adapter
+			status, err = service.Validate(ctx, "NETHD")
+			if err != nil {
+				t.Fatalf("Validate: %v", err)
+			}
+			if adapter.validateCalls != 0 {
+				t.Fatalf("remote validation calls = %d, want 0", adapter.validateCalls)
+			}
+			assertBlocked("validation", status)
+		})
 	}
 }
 
