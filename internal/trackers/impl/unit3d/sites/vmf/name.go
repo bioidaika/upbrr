@@ -380,12 +380,20 @@ func tokenizeVMFName(name string) []vmfNameToken {
 			continue
 		}
 		if start != -1 {
-			tokens = append(tokens, vmfNameToken{start: start, end: index, value: name[start:index]})
+			tokens = append(tokens, vmfNameToken{
+				start: start,
+				end:   index,
+				value: name[start:index],
+			})
 			start = -1
 		}
 	}
 	if start != -1 {
-		tokens = append(tokens, vmfNameToken{start: start, end: len(name), value: name[start:]})
+		tokens = append(tokens, vmfNameToken{
+			start: start,
+			end:   len(name),
+			value: name[start:],
+		})
 	}
 	return tokens
 }

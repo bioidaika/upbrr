@@ -86,13 +86,41 @@ func TestBuildVMFNameClassifiesVietnameseAudioTitles(t *testing.T) {
 		title string
 		tag   string
 	}{
-		{name: "accented dub", title: "Lồng Tiếng", tag: "ViE DUB"},
-		{name: "ascii dub", title: "long tieng", tag: "ViE DUB"},
-		{name: "US dub abbreviation", title: "English USLT", tag: "ViE DUB"},
-		{name: "Vietnam dub abbreviation", title: "VNLT", tag: "ViE DUB"},
-		{name: "accented voice-over", title: "Thuyết Minh", tag: "ViE"},
-		{name: "ascii voice-over", title: "thuyet minh", tag: "ViE"},
-		{name: "voice-over abbreviation", title: "Vietnamese TM", tag: "ViE"},
+		{
+			name:  "accented dub",
+			title: "Lồng Tiếng",
+			tag:   "ViE DUB",
+		},
+		{
+			name:  "ascii dub",
+			title: "long tieng",
+			tag:   "ViE DUB",
+		},
+		{
+			name:  "US dub abbreviation",
+			title: "English USLT",
+			tag:   "ViE DUB",
+		},
+		{
+			name:  "Vietnam dub abbreviation",
+			title: "VNLT",
+			tag:   "ViE DUB",
+		},
+		{
+			name:  "accented voice-over",
+			title: "Thuyết Minh",
+			tag:   "ViE",
+		},
+		{
+			name:  "ascii voice-over",
+			title: "thuyet minh",
+			tag:   "ViE",
+		},
+		{
+			name:  "voice-over abbreviation",
+			title: "Vietnamese TM",
+			tag:   "ViE",
+		},
 	}
 
 	for _, tt := range tests {

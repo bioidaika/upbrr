@@ -89,7 +89,11 @@ func TestMultipartPayloadBuildersHonorFileContentTypeAndEscapeDisposition(t *tes
 		set  string
 		want string
 	}{
-		{name: "custom", set: "application/x-bittorrent", want: "application/x-bittorrent"},
+		{
+			name: "custom",
+			set:  "application/x-bittorrent",
+			want: "application/x-bittorrent",
+		},
 		{name: "default", want: "application/octet-stream"},
 	}
 
@@ -209,19 +213,37 @@ func TestMultipartPayloadBuildersRejectUnsafeFileHeaders(t *testing.T) {
 	}{
 		{
 			name: "field name newline",
-			file: FileField{FieldName: "torrent\r\nX-Injected: true", FileName: "release.torrent", Content: []byte("payload")},
+			file: FileField{
+				FieldName: "torrent\r\nX-Injected: true",
+				FileName:  "release.torrent",
+				Content:   []byte("payload"),
+			},
 		},
 		{
 			name: "file name newline",
-			file: FileField{FieldName: "torrent", FileName: "release.torrent\r\nX-Injected: true", Content: []byte("payload")},
+			file: FileField{
+				FieldName: "torrent",
+				FileName:  "release.torrent\r\nX-Injected: true",
+				Content:   []byte("payload"),
+			},
 		},
 		{
 			name: "content type newline",
-			file: FileField{FieldName: "torrent", FileName: "release.torrent", ContentType: "application/x-bittorrent\r\nX-Injected: true", Content: []byte("payload")},
+			file: FileField{
+				FieldName:   "torrent",
+				FileName:    "release.torrent",
+				ContentType: "application/x-bittorrent\r\nX-Injected: true",
+				Content:     []byte("payload"),
+			},
 		},
 		{
 			name: "invalid content type",
-			file: FileField{FieldName: "torrent", FileName: "release.torrent", ContentType: "not a media type", Content: []byte("payload")},
+			file: FileField{
+				FieldName:   "torrent",
+				FileName:    "release.torrent",
+				ContentType: "not a media type",
+				Content:     []byte("payload"),
+			},
 		},
 	}
 	for _, builder := range builders {
