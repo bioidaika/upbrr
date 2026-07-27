@@ -162,6 +162,7 @@ type State struct {
 	ExternalIdentityCandidates     []api.ExternalIdentityCandidate
 	ProviderMetadata               api.SourceScopedMetadata
 	AudioLanguages                 []string
+	AudioTitles                    []string
 	SubtitleLanguages              []string
 	Container                      string
 	Audio                          string

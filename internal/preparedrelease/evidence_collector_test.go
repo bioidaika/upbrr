@@ -135,6 +135,19 @@ func TestMapLegacyFactsUsesTypedConcreteAssessments(t *testing.T) {
 	}
 }
 
+func TestMapCollectedFactsPreservesAudioTitles(t *testing.T) {
+	t.Parallel()
+
+	facts := mapCollectedFacts(preparationstate.State{
+		AudioTitles: []string{"L\u1ed3ng Ti\u1ebfng", "Thuy\u1ebft Minh"},
+	})
+	if len(facts.Media.AudioTitles) != 2 ||
+		facts.Media.AudioTitles[0] != "L\u1ed3ng Ti\u1ebfng" ||
+		facts.Media.AudioTitles[1] != "Thuy\u1ebft Minh" {
+		t.Fatalf("audio titles = %#v", facts.Media.AudioTitles)
+	}
+}
+
 func TestApplyBlurayFactInstructionSelectsCandidateBeforePublication(t *testing.T) {
 	t.Parallel()
 	meta := preparationstate.State{

@@ -116,6 +116,79 @@ func (d authRegistryDefinition) AuthPolicy() *trackers.AuthPolicy { return d.pol
 
 func (d authRegistryDefinition) AuthStateManager() trackers.AuthStateManager { return d.stateManager }
 
+func newConfigBlockerTestService(t *testing.T, cfg config.Config) *Service {
+	t.Helper()
+	registry := trackers.NewRegistry()
+	err := registry.Register(authRegistryDefinition{
+		capability: api.TrackerAuthCapability{
+			TrackerID:          "BLOCKED",
+			DisplayName:        "BLOCKED",
+			AuthKind:           "cookies_and_announce",
+			SupportsCookieFile: true,
+		},
+		policy: &trackers.AuthPolicy{
+			ResolveConfigBlocker: func(_ config.Config, trackerCfg config.TrackerConfig) string {
+				if strings.TrimSpace(trackerCfg.AnnounceURL) == "" {
+					return "personal announce_url with passkey is required"
+				}
+				return ""
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("register blocker tracker: %v", err)
+	}
+	return NewServiceWithRegistryAndLogger(cfg, registry, api.NopLogger{})
+}
+
+func TestConfigBlockerOwnsStatusCookieImportAndRemoteValidation(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	dbPath := newTrackerAuthTestDB(t)
+	cfg := config.Config{
+		MainSettings: config.MainSettingsConfig{DBPath: dbPath},
+		Trackers: config.TrackersConfig{Trackers: map[string]config.TrackerConfig{
+			"BLOCKED": {},
+		}},
+	}
+	service := newConfigBlockerTestService(t, cfg)
+
+	status, err := service.Status(ctx, "BLOCKED")
+	if err != nil {
+		t.Fatalf("Status: %v", err)
+	}
+	if status.State != StateLoginRequired || status.Message != "personal announce_url with passkey is required" {
+		t.Fatalf("blocked status = %#v", status)
+	}
+
+	status, err = service.ImportCookies(ctx, "BLOCKED", "cookies.json", `{"session":"abc"}`)
+	if err != nil {
+		t.Fatalf("ImportCookies: %v", err)
+	}
+	if status.State != StateLoginRequired || status.CookieCount != 1 || status.Message != "personal announce_url with passkey is required" {
+		t.Fatalf("blocked imported status = %#v", status)
+	}
+
+	adapter := &fakeAdapter{
+		capability: api.TrackerAuthCapability{TrackerID: "BLOCKED", SupportsCookieFile: true},
+		validate: func() (Session, error) {
+			return Session{TrackerID: "BLOCKED", State: SessionStateReady}, nil
+		},
+	}
+	service.adapters["BLOCKED"] = adapter
+	status, err = service.Validate(ctx, "BLOCKED")
+	if err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	if adapter.validateCalls != 0 {
+		t.Fatalf("remote validation calls = %d, want 0", adapter.validateCalls)
+	}
+	if status.State != StateLoginRequired || status.Message != "personal announce_url with passkey is required" {
+		t.Fatalf("blocked validation status = %#v", status)
+	}
+}
+
 type trackerAuthRecordingLogger struct {
 	api.NopLogger
 	info  []string

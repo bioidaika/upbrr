@@ -23,6 +23,19 @@ type Definition struct {
 	profile Profile
 }
 
+// MediaInfoEncodeSettingsPolicy controls whether the shared Unit3D family
+// requires encoder settings in MediaInfo. The zero value preserves the family
+// default so existing profiles remain strict.
+type MediaInfoEncodeSettingsPolicy uint8
+
+const (
+	// MediaInfoEncodeSettingsRequired preserves the standard Unit3D requirement.
+	MediaInfoEncodeSettingsRequired MediaInfoEncodeSettingsPolicy = iota
+	// MediaInfoEncodeSettingsOptional allows a site to accept MediaInfo without
+	// encoder settings while retaining the shared requirement for MediaInfo text.
+	MediaInfoEncodeSettingsOptional
+)
+
 // Profile declares Unit3D site identity, endpoint, and site-owned policies.
 type Profile struct {
 	// Name is the stable normalized tracker identifier.
@@ -38,6 +51,8 @@ type Profile struct {
 	ValidationPolicy trackers.ValidationPolicyBinding
 	// MetadataPolicy overrides the Unit3D metadata requirements for this site.
 	MetadataPolicy *trackers.TrackerMetadataPolicy
+	// MediaInfoEncodeSettings controls the family encode-settings requirement.
+	MediaInfoEncodeSettings MediaInfoEncodeSettingsPolicy
 	// AudioPolicy contains site-specific multi-language constraints.
 	AudioPolicy *trackers.AudioPolicy
 	// DupePolicy contains site-specific duplicate comparison settings.
@@ -127,15 +142,19 @@ func cloneMetadataPolicy(policy *trackers.TrackerMetadataPolicy) *trackers.Track
 	return &cloned
 }
 
-// Rules returns a shallow copy of the site rules with valid MediaInfo settings
-// required for every Unit3D upload.
+// Rules returns a shallow copy of the site rules with the profile's shared
+// Unit3D MediaInfo encode-settings policy applied.
 func (d *Definition) Rules() *trackers.RuleSet {
-	if d.profile.Rules == nil {
-		return &trackers.RuleSet{RequireValidMISetting: true}
+	rules := trackers.RuleSet{}
+	if d.profile.Rules != nil {
+		rules = *d.profile.Rules
 	}
-	rules := *d.profile.Rules
-	rules.RequireValidMISetting = true
+	rules.RequireValidMISetting = d.profile.requiresMediaInfoEncodeSettings()
 	return &rules
+}
+
+func (p Profile) requiresMediaInfoEncodeSettings() bool {
+	return p.MediaInfoEncodeSettings != MediaInfoEncodeSettingsOptional
 }
 
 // ValidationPolicy composes mandatory Unit3D constructibility with optional
@@ -251,7 +270,7 @@ func (d *Definition) prepareUpload(ctx context.Context, req trackers.Preparation
 		}
 	}
 	if d.profile.BaseURL != "" {
-		return prepareUnit3DUpload(ctx, req, d.profile.BaseURL, d.profile.Site)
+		return prepareUnit3DUpload(ctx, req, d.profile)
 	}
 	select {
 	case <-ctx.Done():

@@ -239,7 +239,7 @@ func (s *Service) ImportCookies(ctx context.Context, trackerID string, fileName 
 		return api.TrackerAuthStatus{}, fmt.Errorf("tracker auth: import %s cookies: %w", spec.id, err)
 	}
 	status = s.statusForSpec(ctx, spec)
-	if status.State != StateLoginRequired || spec.policy.MissingAPIKeyMessage == "" || status.Message != spec.policy.MissingAPIKeyMessage {
+	if !hasSpecificLoginBlocker(status) {
 		status.State = StateHasCookies
 		status.Message = "cookies imported"
 	}
@@ -268,13 +268,17 @@ func (s *Service) Validate(ctx context.Context, trackerID string) (status api.Tr
 		return api.TrackerAuthStatus{}, err
 	}
 	status = s.statusForSpec(ctx, spec)
+	trackerCfg := mustTrackerConfig(s.cfg, spec.id)
+	if configBlocker(spec, s.cfg, trackerCfg) != "" {
+		return status, nil
+	}
 
 	if _, ok := s.adapterFor(spec.id); ok {
 		validationCtx, cancel := context.WithTimeout(ctx, trackerAuthValidationTimeout)
 		defer cancel()
 		session, ensureErr := s.EnsureSession(validationCtx, EnsureRequest{
 			TrackerID: spec.id,
-			Config:    mustTrackerConfig(s.cfg, spec.id),
+			Config:    trackerCfg,
 			DBPath:    s.cfg.MainSettings.DBPath,
 			AutoLogin: true,
 		})
@@ -287,7 +291,7 @@ func (s *Service) Validate(ctx context.Context, trackerID string) (status api.Tr
 			return status, nil
 		}
 		status = s.statusForSpec(ctx, spec)
-		if spec.policy.MissingAPIKeyMessage != "" && s.effectiveAPIKey(spec, mustTrackerConfig(s.cfg, spec.id)) == "" {
+		if spec.policy.MissingAPIKeyMessage != "" && s.effectiveAPIKey(spec, trackerCfg) == "" {
 			status.State = StateLoginRequired
 			status.Message = spec.policy.MissingAPIKeyMessage
 			return status, nil
@@ -373,7 +377,9 @@ func (s *Service) Login(ctx context.Context, trackerID string, req api.TrackerAu
 	}
 	if !spec.login {
 		status = s.statusForSpec(ctx, spec)
-		status.Message = "remote credential login is not supported for this tracker"
+		if !hasSpecificLoginBlocker(status) {
+			status.Message = "remote credential login is not supported for this tracker"
+		}
 		return status, nil
 	}
 	trackerCfg := mustTrackerConfig(s.cfg, spec.id)
@@ -652,7 +658,18 @@ func (s *Service) statusForSpec(ctx context.Context, spec trackerSpec) api.Track
 	if missingAPIKey {
 		status.Message = spec.policy.MissingAPIKeyMessage
 	}
+	if blocker := configBlocker(spec, s.cfg, cfg); blocker != "" {
+		status.State = StateLoginRequired
+		status.Message = blocker
+	}
 	return status
+}
+
+func configBlocker(spec trackerSpec, cfg config.Config, trackerCfg config.TrackerConfig) string {
+	if spec.policy.ResolveConfigBlocker == nil {
+		return ""
+	}
+	return strings.TrimSpace(spec.policy.ResolveConfigBlocker(cfg, trackerCfg))
 }
 
 // currentTime returns the service clock, falling back to the wall clock for

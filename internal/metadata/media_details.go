@@ -55,8 +55,14 @@ func (s *Service) deriveMediaFacts(ctx context.Context, meta preparationstate.St
 		s.logger.Warnf("metadata: mediainfo validation failed (missing unique id)")
 	}
 	meta.AudioLanguages, meta.SubtitleLanguages = extractMediaInfoLanguages(miDoc)
-	if s.logger != nil && (len(meta.AudioLanguages) > 0 || len(meta.SubtitleLanguages) > 0) {
-		s.logger.Debugf("metadata: media languages audio=%v subs=%v", meta.AudioLanguages, meta.SubtitleLanguages)
+	meta.AudioTitles = extractMediaInfoAudioTitles(miDoc)
+	if s.logger != nil && (len(meta.AudioLanguages) > 0 || len(meta.SubtitleLanguages) > 0 || len(meta.AudioTitles) > 0) {
+		s.logger.Debugf(
+			"metadata: media languages audio=%v subs=%v audio_title_count=%d",
+			meta.AudioLanguages,
+			meta.SubtitleLanguages,
+			len(meta.AudioTitles),
+		)
 	}
 
 	bdinfo := loadBDInfo(meta, s.cfg.MainSettings.DBPath)

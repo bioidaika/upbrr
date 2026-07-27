@@ -435,6 +435,7 @@ func trackerLookupSubject(meta preparationstate.State) api.UploadSubject {
 		Identity:              identity,
 		ProviderMetadata:      meta.ProviderMetadata,
 		AudioLanguages:        append([]string(nil), meta.AudioLanguages...),
+		AudioTitles:           append([]string(nil), meta.AudioTitles...),
 		SubtitleLanguages:     append([]string(nil), meta.SubtitleLanguages...),
 		Container:             meta.Container,
 		Audio:                 meta.Audio,

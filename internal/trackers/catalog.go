@@ -117,25 +117,26 @@ func descriptorPolicyFingerprint(descriptor Descriptor) (api.WorkflowFingerprint
 }
 
 type ruleFingerprint struct {
-	RequireUniqueID          bool
-	RequireValidMISetting    bool
-	RequireAudioLanguages    bool
-	RequireDiscOnly          bool
-	RequireMovieOnly         bool
-	RequireMovieUnlessTVPack bool
-	RequireTVOnly            bool
-	RequireHEVCForTypes      []string
-	MinResolution            string
-	BlockAdult               bool
-	AdultMessage             string
-	Language                 *LanguageRule
-	BlockDVDRip              bool
-	BlockExternalSubs        bool
-	BlockSingleFileFolder    bool
-	BlockHardcodedSubs       bool
-	BlockGroups              []string
-	BlockGroupUnlessType     map[string][]string
-	RequireSceneNFO          bool
+	AllowHeuristicModifiedRelease bool
+	RequireUniqueID               bool
+	RequireValidMISetting         bool
+	RequireAudioLanguages         bool
+	RequireDiscOnly               bool
+	RequireMovieOnly              bool
+	RequireMovieUnlessTVPack      bool
+	RequireTVOnly                 bool
+	RequireHEVCForTypes           []string
+	MinResolution                 string
+	BlockAdult                    bool
+	AdultMessage                  string
+	Language                      *LanguageRule
+	BlockDVDRip                   bool
+	BlockExternalSubs             bool
+	BlockSingleFileFolder         bool
+	BlockHardcodedSubs            bool
+	BlockGroups                   []string
+	BlockGroupUnlessType          map[string][]string
+	RequireSceneNFO               bool
 }
 
 func safeRuleFingerprint(rules *RuleSet) *ruleFingerprint {
@@ -143,30 +144,32 @@ func safeRuleFingerprint(rules *RuleSet) *ruleFingerprint {
 		return nil
 	}
 	return &ruleFingerprint{
-		RequireUniqueID:          rules.RequireUniqueID,
-		RequireValidMISetting:    rules.RequireValidMISetting,
-		RequireAudioLanguages:    rules.RequireAudioLanguages,
-		RequireDiscOnly:          rules.RequireDiscOnly,
-		RequireMovieOnly:         rules.RequireMovieOnly,
-		RequireMovieUnlessTVPack: rules.RequireMovieUnlessTVPack,
-		RequireTVOnly:            rules.RequireTVOnly,
-		RequireHEVCForTypes:      slices.Clone(rules.RequireHEVCForTypes),
-		MinResolution:            rules.MinResolution,
-		BlockAdult:               rules.BlockAdult,
-		AdultMessage:             rules.AdultMessage,
-		Language:                 rules.Language,
-		BlockDVDRip:              rules.BlockDVDRip,
-		BlockExternalSubs:        rules.BlockExternalSubs,
-		BlockSingleFileFolder:    rules.BlockSingleFileFolder,
-		BlockHardcodedSubs:       rules.BlockHardcodedSubs,
-		BlockGroups:              slices.Clone(rules.BlockGroups),
-		BlockGroupUnlessType:     rules.BlockGroupUnlessType,
-		RequireSceneNFO:          rules.RequireSceneNFO,
+		AllowHeuristicModifiedRelease: rules.AllowHeuristicModifiedRelease,
+		RequireUniqueID:               rules.RequireUniqueID,
+		RequireValidMISetting:         rules.RequireValidMISetting,
+		RequireAudioLanguages:         rules.RequireAudioLanguages,
+		RequireDiscOnly:               rules.RequireDiscOnly,
+		RequireMovieOnly:              rules.RequireMovieOnly,
+		RequireMovieUnlessTVPack:      rules.RequireMovieUnlessTVPack,
+		RequireTVOnly:                 rules.RequireTVOnly,
+		RequireHEVCForTypes:           slices.Clone(rules.RequireHEVCForTypes),
+		MinResolution:                 rules.MinResolution,
+		BlockAdult:                    rules.BlockAdult,
+		AdultMessage:                  rules.AdultMessage,
+		Language:                      rules.Language,
+		BlockDVDRip:                   rules.BlockDVDRip,
+		BlockExternalSubs:             rules.BlockExternalSubs,
+		BlockSingleFileFolder:         rules.BlockSingleFileFolder,
+		BlockHardcodedSubs:            rules.BlockHardcodedSubs,
+		BlockGroups:                   slices.Clone(rules.BlockGroups),
+		BlockGroupUnlessType:          rules.BlockGroupUnlessType,
+		RequireSceneNFO:               rules.RequireSceneNFO,
 	}
 }
 
 type authPolicyFingerprint struct {
 	HasRequirementsResolver     bool
+	HasConfigBlockerResolver    bool
 	APIKeyRequiresUploadSession bool
 	CookieCompletesAPIKeyAuth   bool
 	MissingAPIKeyMessage        string
@@ -183,6 +186,7 @@ func safeAuthPolicyFingerprint(policy *AuthPolicy) *authPolicyFingerprint {
 	}
 	return &authPolicyFingerprint{
 		HasRequirementsResolver:     policy.ResolveRequirements != nil,
+		HasConfigBlockerResolver:    policy.ResolveConfigBlocker != nil,
 		APIKeyRequiresUploadSession: policy.APIKeyRequiresUploadSession,
 		CookieCompletesAPIKeyAuth:   policy.CookieCompletesAPIKeyAuth,
 		MissingAPIKeyMessage:        policy.MissingAPIKeyMessage,

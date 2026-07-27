@@ -84,6 +84,9 @@ type LanguageRule struct {
 // RuleSet describes generic and tracker-specific validation applied before upload.
 // Zero-valued fields disable their corresponding constraint.
 type RuleSet struct {
+	// AllowHeuristicModifiedRelease permits heuristic modified-release
+	// detections while preserving strict scene-rename failures.
+	AllowHeuristicModifiedRelease bool
 	// RequireUniqueID requires at least one supported external metadata identifier.
 	RequireUniqueID bool
 	// RequireValidMISetting requires a supported MediaInfo configuration.

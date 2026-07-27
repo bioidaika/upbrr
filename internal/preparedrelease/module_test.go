@@ -421,7 +421,9 @@ func TestOperationSubjectsUseExactGenerationAndDetachedFacts(t *testing.T) {
 	t.Parallel()
 
 	path := writePreparedTestFile(t, "source.mkv", "source")
-	module := newTestModule(t, newMemoryStore(), &recordingCollector{})
+	module := newTestModule(t, newMemoryStore(), &recordingCollector{
+		media: api.MediaFacts{AudioTitles: []string{"L\u1ed3ng Ti\u1ebfng"}},
+	})
 	prepared, err := module.Prepare(context.Background(), api.PrepareInput{SourcePath: path})
 	if err != nil {
 		t.Fatal(err)
@@ -441,6 +443,13 @@ func TestOperationSubjectsUseExactGenerationAndDetachedFacts(t *testing.T) {
 	if upload.Assessments.MediaInfoUniqueID != api.UniqueIDStatusPresent ||
 		upload.Assessments.MediaInfoEncodeSettings != api.EncodeSettingsStatusMissing {
 		t.Fatalf("upload assessments = %#v", upload.Assessments)
+	}
+	if len(upload.AudioTitles) != 1 || upload.AudioTitles[0] != "L\u1ed3ng Ti\u1ebfng" {
+		t.Fatalf("upload audio titles = %#v", upload.AudioTitles)
+	}
+	upload.AudioTitles[0] = "mutated"
+	if prepared.Release.Media.AudioTitles[0] != "L\u1ed3ng Ti\u1ebfng" {
+		t.Fatalf("prepared audio titles were aliased: %#v", prepared.Release.Media.AudioTitles)
 	}
 	upload.Trackers[0] = "changed"
 
@@ -677,6 +686,7 @@ func (staticIdentityResolver) Resolve(_ context.Context, request externalidentit
 type recordingCollector struct {
 	mu    sync.Mutex
 	calls []string
+	media api.MediaFacts
 }
 
 func (c *recordingCollector) Collect(_ context.Context, request preparationstate.Request) (CollectedFacts, error) {
@@ -695,6 +705,7 @@ func (c *recordingCollector) Collect(_ context.Context, request preparationstate
 				Status: api.NamingStatusComplete,
 			},
 		},
+		Media: c.media,
 	}, nil
 }
 

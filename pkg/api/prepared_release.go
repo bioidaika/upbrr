@@ -159,6 +159,7 @@ type EpisodeFacts struct {
 // MediaFacts contains finalized reusable media characteristics.
 type MediaFacts struct {
 	AudioLanguages    []string
+	AudioTitles       []string
 	SubtitleLanguages []string
 	Container         string
 	Audio             string

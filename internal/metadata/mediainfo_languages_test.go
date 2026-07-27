@@ -40,3 +40,19 @@ func TestExtractMediaInfoLanguagesSkipsCompatibility(t *testing.T) {
 		t.Fatalf("unexpected audio languages: %#v", audio)
 	}
 }
+
+func TestExtractMediaInfoAudioTitlesPreservesTrackOrderAndLabels(t *testing.T) {
+	doc := mediaInfoDoc{}
+	doc.Media.Track = []map[string]any{
+		{"@type": "General", "Title": "Ignored"},
+		{"@type": "Audio", "Title": "L\u1ed3ng Ti\u1ebfng"},
+		{"@type": "Audio", "Title_String": "Thuy\u1ebft Minh"},
+		{"@type": "Audio", "Title": "  "},
+		{"@type": "Text", "Title": "Vietnamese"},
+	}
+
+	titles := extractMediaInfoAudioTitles(doc)
+	if len(titles) != 2 || titles[0] != "L\u1ed3ng Ti\u1ebfng" || titles[1] != "Thuy\u1ebft Minh" {
+		t.Fatalf("unexpected audio titles: %#v", titles)
+	}
+}

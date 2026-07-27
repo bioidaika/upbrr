@@ -99,30 +99,31 @@ func evaluateRules(ctx context.Context, registry *Registry, tracker string, meta
 	}
 	addStrict := func(rule, reason string) { addFailure(rule, reason, api.RuleDispositionStrict) }
 	addWaivable := func(rule, reason string) { addFailure(rule, reason, api.RuleDispositionWaivable) }
+	rules, hasRules := registry.LookupRules(name)
 
-	// Renamed/modified releases are rejected by every supported tracker. Scene
-	// renames are authoritative and remain strict; heuristic rename detections
-	// may be explicitly authorized as a non-resolution policy exception.
-	if renamed, reason := releasepolicy.DetectModifiedRelease(releasepolicy.ModifiedReleaseSubject{
-		SourcePath:         meta.SourcePath,
-		VideoPath:          meta.VideoPath,
-		DiscType:           meta.DiscType,
-		PersonalRelease:    meta.PersonalRelease,
-		SceneRenamed:       meta.SceneRenamed,
-		SceneRenamedReason: meta.SceneRenamedReason,
-		Release:            meta.Release,
-	}); renamed {
-		disposition := api.RuleDispositionWaivable
-		if meta.SceneRenamed {
-			disposition = api.RuleDispositionStrict
+	// Scene renames are authoritative and always strict. A tracker may explicitly
+	// accept heuristic modified-release detections through its rule profile.
+	if meta.SceneRenamed || !rules.AllowHeuristicModifiedRelease {
+		if renamed, reason := releasepolicy.DetectModifiedRelease(releasepolicy.ModifiedReleaseSubject{
+			SourcePath:         meta.SourcePath,
+			VideoPath:          meta.VideoPath,
+			DiscType:           meta.DiscType,
+			PersonalRelease:    meta.PersonalRelease,
+			SceneRenamed:       meta.SceneRenamed,
+			SceneRenamedReason: meta.SceneRenamedReason,
+			Release:            meta.Release,
+		}); renamed {
+			disposition := api.RuleDispositionWaivable
+			if meta.SceneRenamed {
+				disposition = api.RuleDispositionStrict
+			}
+			addFailure("modified_release", reason, disposition)
 		}
-		addFailure("modified_release", reason, disposition)
 	}
 	metadataFailures, metadataEvaluated := evaluateMetadataRequirementsWithRegistry(registry, name, meta)
 	failures = append(failures, metadataFailures...)
 
-	rules, ok := registry.LookupRules(name)
-	if !ok && !metadataEvaluated {
+	if !hasRules && !metadataEvaluated {
 		// Preserve the nil contract for trackers without their own rule set: the
 		// consumer (applyTrackerRules) treats a nil result as "not evaluated, keep
 		// pre-existing failures" but an empty slice as "evaluated, clear failures".

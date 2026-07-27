@@ -157,10 +157,9 @@ func submitUnit3DUpload(
 func prepareUnit3DUpload(
 	ctx context.Context,
 	req trackers.PreparationInput,
-	configuredBaseURL string,
-	profiles ...SiteProfile,
+	profile Profile,
 ) (trackers.PreparedOperation, error) {
-	preview, err := buildUploadDryRunUnit3D(ctx, req, configuredBaseURL, profiles...)
+	preview, err := buildUploadDryRunUnit3D(ctx, req, profile)
 	if err != nil {
 		return trackers.PreparedOperation{}, err
 	}
@@ -181,7 +180,7 @@ func prepareUnit3DUpload(
 	if err != nil {
 		return trackers.PreparedOperation{}, err
 	}
-	baseURL, uploadURL := resolveUnit3DURLs(configuredBaseURL)
+	baseURL, uploadURL := resolveUnit3DURLs(profile.BaseURL)
 	trackerName := preview.Tracker
 	releaseName := preview.ReleaseName
 	apiKey := strings.TrimSpace(req.TrackerConfig.APIKey)
@@ -349,10 +348,9 @@ func isNumericID(value string) bool {
 func buildUploadDryRunUnit3D(
 	ctx context.Context,
 	req trackers.PreparationInput,
-	configuredBaseURL string,
-	profiles ...SiteProfile,
+	unit3DProfile Profile,
 ) (api.TrackerDryRunEntry, error) {
-	profile := firstSiteProfile(profiles)
+	profile := unit3DProfile.Site
 	var nameFailure *trackers.PreparationFailure
 	req, nameFailure = trackers.PrepareInputWithReleaseNamePolicy(req, NewWithProfile(Profile{
 		Name: req.Tracker,
@@ -377,11 +375,11 @@ func buildUploadDryRunUnit3D(
 	if apiKey == "" {
 		return api.TrackerDryRunEntry{}, fmt.Errorf("trackers: %s missing api_key", trackerName)
 	}
-	if !req.Meta.Assessments.EncodeSettingsRequirementSatisfied() {
+	if unit3DProfile.requiresMediaInfoEncodeSettings() && !req.Meta.Assessments.EncodeSettingsRequirementSatisfied() {
 		return api.TrackerDryRunEntry{}, fmt.Errorf("trackers: %s mediainfo missing required fields", trackerName)
 	}
 
-	_, uploadURL := resolveUnit3DURLs(configuredBaseURL)
+	_, uploadURL := resolveUnit3DURLs(unit3DProfile.BaseURL)
 
 	originalName := strings.TrimSpace(req.Meta.ReleaseName)
 	if originalName == "" {

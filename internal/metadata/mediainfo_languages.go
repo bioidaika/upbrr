@@ -69,6 +69,23 @@ func extractMediaInfoLanguages(doc mediaInfoDoc) ([]string, []string) {
 	return uniqueStrings(audio), uniqueStrings(subs)
 }
 
+// extractMediaInfoAudioTitles returns the ordered, non-empty audio-track titles
+// used by tracker-owned release-name policies. Titles remain distinct because
+// separate tracks can deliberately carry the same display label.
+func extractMediaInfoAudioTitles(doc mediaInfoDoc) []string {
+	titles := make([]string, 0)
+	for _, track := range doc.Media.Track {
+		if !strings.EqualFold(strings.TrimSpace(trackString(track, "@type")), "Audio") {
+			continue
+		}
+		title := strings.TrimSpace(trackString(track, "Title", "title", "Title_String", "Title_String2", "Title_String3"))
+		if title != "" {
+			titles = append(titles, title)
+		}
+	}
+	return titles
+}
+
 func normalizeLanguage(value string) string {
 	return languageutil.NormalizeLanguageDisplay(value)
 }

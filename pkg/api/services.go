@@ -264,6 +264,7 @@ type UploadSubject struct {
 	ProviderMetadata            SourceScopedMetadata
 	Disc                        DiscFacts
 	AudioLanguages              []string
+	AudioTitles                 []string
 	SubtitleLanguages           []string
 	Container                   string
 	Audio                       string

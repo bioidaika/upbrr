@@ -229,6 +229,7 @@ func mapCollectedFacts(meta preparationstate.State) CollectedFacts {
 		},
 		Media: api.MediaFacts{
 			AudioLanguages:    append([]string(nil), meta.AudioLanguages...),
+			AudioTitles:       append([]string(nil), meta.AudioTitles...),
 			SubtitleLanguages: append([]string(nil), meta.SubtitleLanguages...),
 			Container:         meta.Container,
 			Audio:             meta.Audio,

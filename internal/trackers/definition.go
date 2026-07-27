@@ -244,12 +244,20 @@ func (r EffectiveAuthRequirements) Clone() EffectiveAuthRequirements {
 // application and tracker config.
 type AuthRequirementsResolver func(config.Config, config.TrackerConfig) EffectiveAuthRequirements
 
+// AuthConfigBlockerResolver returns a user-safe explanation when effective
+// tracker configuration is not ready for authentication. An empty result means
+// configuration does not block auth status, cookie import, or remote validation.
+type AuthConfigBlockerResolver func(config.Config, config.TrackerConfig) string
+
 // AuthPolicy declares coordinator behavior that cannot be inferred from the
 // user-facing auth capability alone.
 type AuthPolicy struct {
 	// ResolveRequirements returns the secret-free auth facts for the effective
 	// tracker mode.
 	ResolveRequirements AuthRequirementsResolver
+	// ResolveConfigBlocker reports tracker-owned compound prerequisites which
+	// cannot be expressed by checking only for the presence of one config field.
+	ResolveConfigBlocker AuthConfigBlockerResolver
 	// ResolveAPIKey returns the effective API credential, including any legacy
 	// config source still supported by the owning tracker.
 	ResolveAPIKey func(config.Config, config.TrackerConfig) string

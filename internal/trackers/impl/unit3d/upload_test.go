@@ -416,7 +416,7 @@ func TestBuildUnit3DDryRunBlocksMissingCanonicalTVSeasonEpisode(t *testing.T) {
 			Description: "description",
 			Final:       true,
 		},
-	}, "https://aither.cc")
+	}, Profile{Name: "AITHER", BaseURL: "https://aither.cc"})
 	if err != nil {
 		t.Fatalf("build Unit3D dry-run: %v", err)
 	}
@@ -473,7 +473,7 @@ func TestUploadUnit3DBlocksMissingCanonicalTVSeasonEpisode(t *testing.T) {
 			Description: "description",
 			Final:       true,
 		},
-	}, server.URL)
+	}, Profile{Name: "AITHER", BaseURL: server.URL})
 	if err == nil {
 		t.Fatal("expected canonical TV metadata gap to block upload")
 	}

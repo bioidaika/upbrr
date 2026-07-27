@@ -73,6 +73,7 @@ func (m *Module) ResolveUploadSubject(ctx context.Context, input api.UploadSubje
 		ProviderMetadata:            release.ProviderMetadata,
 		Disc:                        release.Disc,
 		AudioLanguages:              append([]string(nil), release.Media.AudioLanguages...),
+		AudioTitles:                 append([]string(nil), release.Media.AudioTitles...),
 		SubtitleLanguages:           append([]string(nil), release.Media.SubtitleLanguages...),
 		Container:                   release.Media.Container,
 		Audio:                       release.Media.Audio,
