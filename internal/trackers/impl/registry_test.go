@@ -523,7 +523,7 @@ func TestNewRegistryIncludesUnit3DRuleCapabilities(t *testing.T) {
 
 	trackersWithRules := []string{
 		"A4K", "AITHER", "BLU", "DP", "HHD", "LST", "LUME", "MNS", "OE", "OTW", "RAS",
-		"RF", "RHD", "SHRI", "SP", "STC", "TIK", "TOS", "TTR", "ULCX", "ZNTH",
+		"RF", "RHD", "SHRI", "SP", "STC", "TIK", "TOS", "TTR", "ULCX", "VMF", "ZNTH",
 	}
 	for _, name := range trackersWithRules {
 		if _, ok := registry.LookupRules(name); !ok {
@@ -532,6 +532,98 @@ func TestNewRegistryIncludesUnit3DRuleCapabilities(t *testing.T) {
 	}
 	if baseURL, ok := registry.LookupBaseURL("AITHER"); !ok || baseURL != "https://aither.cc" {
 		t.Fatalf("AITHER base URL = %q, %t", baseURL, ok)
+	}
+}
+
+func TestNewRegistryIncludesVMFPolicies(t *testing.T) {
+	t.Parallel()
+
+	registry, err := NewRegistry()
+	if err != nil {
+		t.Fatalf("new registry: %v", err)
+	}
+	descriptor, ok := registry.LookupDescriptor("VMF")
+	if !ok {
+		t.Fatal("expected VMF definition to be registered")
+	}
+	if descriptor.Family != trackers.FamilyUnit3D {
+		t.Fatalf("VMF family = %q", descriptor.Family)
+	}
+	if descriptor.BaseURL != "https://tracker.vietmediaf.store" {
+		t.Fatalf("VMF base URL = %q", descriptor.BaseURL)
+	}
+	if descriptor.ReleaseNamePolicy.ID != "unit3d/vmf/v1" {
+		t.Fatalf("VMF release-name policy = %q", descriptor.ReleaseNamePolicy.ID)
+	}
+
+	rules, ok := registry.LookupRules("VMF")
+	if !ok {
+		t.Fatal("expected VMF tracker-owned rules")
+	}
+	if rules.RequireValidMISetting {
+		t.Fatal("VMF must not require MediaInfo encode settings")
+	}
+	if !rules.AllowHeuristicModifiedRelease {
+		t.Fatal("VMF must allow heuristic modified-release detections")
+	}
+
+	metadata, ok := registry.LookupMetadataPolicy("VMF")
+	if !ok || len(metadata.Requirements) != 1 {
+		t.Fatalf("VMF metadata policy = %#v, %t", metadata, ok)
+	}
+	requirement := metadata.Requirements[0]
+	if requirement.Scope != trackers.MetadataScopeAny || requirement.Disposition != api.RuleDispositionStrict ||
+		len(requirement.AnyOf) != 1 || requirement.AnyOf[0] != trackers.MetadataFieldTMDB {
+		t.Fatalf("VMF metadata requirement = %#v", requirement)
+	}
+
+	heuristic := api.RuleSubject{
+		SourcePath: "Example Release 2026 1080p WEB-DL-GRP",
+		Release:    api.ReleaseInfo{Group: "GRP"},
+		Assessments: api.ReleaseAssessments{
+			MediaInfoEncodeSettings: api.EncodeSettingsStatusMissing,
+		},
+	}
+	failures, err := trackers.EvaluateRulesWithRegistry(context.Background(), registry, "VMF", heuristic, api.NopLogger{})
+	if err != nil {
+		t.Fatalf("evaluate VMF rules: %v", err)
+	}
+	findFailure := func(rule string) (api.RuleFailure, bool) {
+		for _, failure := range failures {
+			if failure.Rule == rule {
+				return failure, true
+			}
+		}
+		return api.RuleFailure{}, false
+	}
+	if _, ok := findFailure("require_valid_mi_setting"); ok {
+		t.Fatalf("VMF unexpectedly rejected missing encode settings: %#v", failures)
+	}
+	if _, ok := findFailure("modified_release"); ok {
+		t.Fatalf("VMF unexpectedly rejected heuristic modified release: %#v", failures)
+	}
+	if failure, ok := findFailure("require_metadata_id"); !ok || failure.Disposition != api.RuleDispositionStrict {
+		t.Fatalf("VMF strict TMDB failure = %#v, %t; failures=%#v", failure, ok, failures)
+	}
+
+	scene := heuristic
+	scene.SceneRenamed = true
+	scene.SceneRenamedReason = "source does not match its original scene release name"
+	failures, err = trackers.EvaluateRulesWithRegistry(context.Background(), registry, "VMF", scene, api.NopLogger{})
+	if err != nil {
+		t.Fatalf("evaluate VMF scene rename: %v", err)
+	}
+	var sceneFailure api.RuleFailure
+	sceneFound := false
+	for _, failure := range failures {
+		if failure.Rule == "modified_release" {
+			sceneFailure = failure
+			sceneFound = true
+			break
+		}
+	}
+	if !sceneFound || sceneFailure.Disposition != api.RuleDispositionStrict {
+		t.Fatalf("VMF scene modified-release failure = %#v, %t; failures=%#v", sceneFailure, sceneFound, failures)
 	}
 }
 

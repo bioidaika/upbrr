@@ -428,6 +428,67 @@ func TestBuildUnit3DDryRunBlocksMissingCanonicalTVSeasonEpisode(t *testing.T) {
 	}
 }
 
+func TestBuildUnit3DDryRunHonorsEncodeSettingsPolicyButStillRequiresMediaInfo(t *testing.T) {
+	t.Parallel()
+
+	tempDir := t.TempDir()
+	mediaInfoPath := filepath.Join(tempDir, "mediainfo.txt")
+	if err := os.WriteFile(mediaInfoPath, []byte("General\nComplete name: movie"), 0o600); err != nil {
+		t.Fatalf("write mediainfo: %v", err)
+	}
+	emptyMediaInfoPath := filepath.Join(tempDir, "empty-mediainfo.txt")
+	if err := os.WriteFile(emptyMediaInfoPath, nil, 0o600); err != nil {
+		t.Fatalf("write empty mediainfo: %v", err)
+	}
+	torrentPath := filepath.Join(tempDir, "movie.torrent")
+	if err := os.WriteFile(torrentPath, []byte("d8:announce13:https://x.ee"), 0o600); err != nil {
+		t.Fatalf("write torrent: %v", err)
+	}
+
+	req := trackers.PreparationInput{
+		Tracker:       "VMF",
+		TrackerConfig: config.TrackerConfig{APIKey: "test-key"},
+		Meta: api.UploadSubject{
+			ReleaseName:       "Example.Movie.2026.1080p.WEB-DL-GRP",
+			TorrentPath:       torrentPath,
+			MediaInfoTextPath: mediaInfoPath,
+			Assessments: api.ReleaseAssessments{
+				MediaInfoEncodeSettings: api.EncodeSettingsStatusMissing,
+			},
+			Identity: api.ExternalIdentity{Category: api.CanonicalCategoryMovie},
+			Type:     "WEBDL",
+			Release:  api.ReleaseInfo{Category: "MOVIE", Resolution: "1080p"},
+		},
+		Assets: &trackers.DescriptionAssets{Description: "description", Final: true},
+	}
+	optional := Profile{
+		Name:                    "VMF",
+		BaseURL:                 "https://tracker.vietmediaf.store",
+		MediaInfoEncodeSettings: MediaInfoEncodeSettingsOptional,
+	}
+	entry, err := buildUploadDryRunUnit3D(context.Background(), req, optional)
+	if err != nil {
+		t.Fatalf("optional encode settings dry-run: %v", err)
+	}
+	if entry.Status != "ready" || entry.Payload["mediainfo"] == "" {
+		t.Fatalf("optional encode settings entry = %#v", entry)
+	}
+
+	required := optional
+	required.Name = "AITHER"
+	required.MediaInfoEncodeSettings = MediaInfoEncodeSettingsRequired
+	if _, err := buildUploadDryRunUnit3D(context.Background(), req, required); err == nil ||
+		!strings.Contains(err.Error(), "mediainfo missing required fields") {
+		t.Fatalf("required encode settings error = %v", err)
+	}
+
+	req.Meta.MediaInfoTextPath = emptyMediaInfoPath
+	if _, err := buildUploadDryRunUnit3D(context.Background(), req, optional); err == nil ||
+		!strings.Contains(err.Error(), "MediaInfo is empty") {
+		t.Fatalf("optional policy empty MediaInfo error = %v", err)
+	}
+}
+
 func TestUploadUnit3DBlocksMissingCanonicalTVSeasonEpisode(t *testing.T) {
 	tempDir := t.TempDir()
 	mediaInfoPath := filepath.Join(tempDir, "mediainfo.txt")

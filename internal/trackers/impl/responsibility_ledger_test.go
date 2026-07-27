@@ -102,6 +102,7 @@ var trackerResponsibilityLedger = []trackerResponsibilityRow{
 	unit3DResponsibility("TTR", "canonical", ""),
 	unit3DResponsibility("ULCX", "ulcx", ""),
 	unit3DResponsibility("UTP", "canonical", ""),
+	unit3DResponsibility("VMF", "vmf", ""),
 	unit3DResponsibility("YUS", "canonical", ""),
 	unit3DResponsibility("ZNTH", "znth", ""),
 	azFamilyResponsibility("AZ"),
@@ -501,8 +502,8 @@ func TestTrackerResponsibilityLedgerCoversEveryBuiltIn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new registry: %v", err)
 	}
-	if len(trackerResponsibilityLedger) != 66 {
-		t.Fatalf("responsibility rows = %d, want 66", len(trackerResponsibilityLedger))
+	if len(trackerResponsibilityLedger) != 67 {
+		t.Fatalf("responsibility rows = %d, want 67", len(trackerResponsibilityLedger))
 	}
 
 	ledgerNames := make([]string, 0, len(trackerResponsibilityLedger))

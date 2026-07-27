@@ -457,6 +457,11 @@ trackers:
     link_dir_name: ""
     api_key: ""
     anon: false
+  VMF:
+    link_dir_name: ""
+    api_key: ""
+    anon: false
+    modq: false
   YUS:
     link_dir_name: ""
     api_key: ""
