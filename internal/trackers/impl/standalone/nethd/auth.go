@@ -28,7 +28,7 @@ const (
 
 	announceMissingMessage     = "announce_url with a passkey query parameter is required in addition to imported cookies"
 	announceInvalidMessage     = "announce_url must be a valid HTTP(S) URL with a passkey query parameter"
-	announcePasskeyMessage     = "announce_url must contain a non-empty passkey query parameter"
+	announceQueryValueMessage  = "announce_url must contain a non-empty passkey query parameter"
 	announcePlaceholderMessage = "announce_url must replace the placeholder passkey with a personal passkey"
 )
 
@@ -182,8 +182,8 @@ func cloneCookies(values []*http.Cookie) []*http.Cookie {
 		if value == nil {
 			continue
 		}
-		copy := *value
-		cloned = append(cloned, &copy)
+		clonedCookie := *value
+		cloned = append(cloned, &clonedCookie)
 	}
 	return cloned
 }
@@ -205,12 +205,12 @@ func announceURLBlocker(rawURL string) string {
 		}
 		foundPasskey = true
 		if len(values) == 0 {
-			return announcePasskeyMessage
+			return announceQueryValueMessage
 		}
 		for _, value := range values {
 			passkey := strings.TrimSpace(value)
 			if passkey == "" {
-				return announcePasskeyMessage
+				return announceQueryValueMessage
 			}
 			if passkeyIsPlaceholder(passkey) {
 				return announcePlaceholderMessage
@@ -218,7 +218,7 @@ func announceURLBlocker(rawURL string) string {
 		}
 	}
 	if !foundPasskey {
-		return announcePasskeyMessage
+		return announceQueryValueMessage
 	}
 	return ""
 }
@@ -240,7 +240,7 @@ func passkeyIsPlaceholder(value string) bool {
 func looksLoggedIn(body string) bool {
 	tokenizer := html.NewTokenizer(strings.NewReader(body))
 	for {
-		switch tokenizer.Next() { //nolint:exhaustive // Only HTML tokens relevant to link discovery are handled.
+		switch tokenizer.Next() {
 		case html.ErrorToken:
 			return false
 		case html.StartTagToken, html.SelfClosingTagToken:

@@ -53,7 +53,7 @@ func (s *duplicateSearcher) Search(ctx context.Context, meta api.DuplicateSubjec
 	if s.http == nil {
 		return dupe.Failed(dupe.FailureInternal, "NETHD handler misconfigured: no HTTP client", nil)
 	}
-	searchTerm := ""
+	var searchTerm string
 	searchArea := "4"
 	if meta.Identity.IMDBID > 0 {
 		searchTerm = fmt.Sprintf("tt%07d", meta.Identity.IMDBID)

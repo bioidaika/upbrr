@@ -40,7 +40,7 @@ func TestDuplicateSearchUsesIMDbAndParsesNexusLinks(t *testing.T) {
 	defer server.Close()
 	parsed, _ := url.Parse(server.URL)
 	dbPath := filepath.Join(t.TempDir(), "upbrr.db")
-	writeLegacyCookie(t, dbPath, parsed.Hostname(), "session", "fixture-cookie")
+	writeLegacyCookie(t, dbPath, parsed.Hostname())
 	deps := dupe.NewDependencies(trackerName, config.TrackerConfig{}, dbPath, server.Client(), api.NopLogger{})
 	result := newDuplicateAdapterAt(deps, server.URL).Search(context.Background(), api.DuplicateSubject{
 		Identity: api.ExternalIdentity{IMDBID: 1234567},
@@ -85,7 +85,7 @@ func TestDuplicateSearchUsesProjectedTitleFallback(t *testing.T) {
 	defer server.Close()
 	parsed, _ := url.Parse(server.URL)
 	dbPath := filepath.Join(t.TempDir(), "upbrr.db")
-	writeLegacyCookie(t, dbPath, parsed.Hostname(), "session", "fixture-cookie")
+	writeLegacyCookie(t, dbPath, parsed.Hostname())
 	deps := dupe.NewDependencies(trackerName, config.TrackerConfig{}, dbPath, server.Client(), api.NopLogger{})
 	result := newDuplicateAdapterAt(deps, server.URL).Search(context.Background(), api.DuplicateSubject{
 		ReleaseName: "Fallback Name",
@@ -236,7 +236,7 @@ func duplicateSearchAgainstServer(t *testing.T, server *httptest.Server) dupe.Ad
 		t.Fatalf("parse server URL: %v", err)
 	}
 	dbPath := filepath.Join(t.TempDir(), "upbrr.db")
-	writeLegacyCookie(t, dbPath, parsed.Hostname(), "session", "fixture-cookie")
+	writeLegacyCookie(t, dbPath, parsed.Hostname())
 	deps := dupe.NewDependencies(trackerName, config.TrackerConfig{}, dbPath, server.Client(), api.NopLogger{})
 	return newDuplicateAdapterAt(deps, server.URL).Search(context.Background(), api.DuplicateSubject{
 		Identity: api.ExternalIdentity{IMDBID: 1234567},

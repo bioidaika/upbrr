@@ -44,12 +44,12 @@ func TestAnnounceURLBlocker(t *testing.T) {
 		{
 			name:  "missing passkey",
 			value: "https://nethd.org/announce.php",
-			want:  announcePasskeyMessage,
+			want:  announceQueryValueMessage,
 		},
 		{
 			name:  "blank passkey",
 			value: "https://nethd.org/announce.php?passkey=%20",
-			want:  announcePasskeyMessage,
+			want:  announceQueryValueMessage,
 		},
 		{
 			name:  "placeholder",
@@ -64,7 +64,7 @@ func TestAnnounceURLBlocker(t *testing.T) {
 		{
 			name:  "duplicate blank",
 			value: "https://nethd.org/announce.php?passkey=fixture&PASSKEY=",
-			want:  announcePasskeyMessage,
+			want:  announceQueryValueMessage,
 		},
 		{name: "valid", value: "https://nethd.org/announce.php?PassKey=fixture"},
 		{name: "valid HTTP", value: "http://nethd.org/announce.php?passkey=fixture"},
@@ -207,7 +207,7 @@ func TestLoadCookiesSupportsLegacyNetscapeFile(t *testing.T) {
 		t.Fatalf("parse server URL: %v", err)
 	}
 	dbPath := filepath.Join(t.TempDir(), "upbrr.db")
-	writeLegacyCookie(t, dbPath, parsed.Hostname(), "session", "fixture-cookie")
+	writeLegacyCookie(t, dbPath, parsed.Hostname())
 	values, err := loadCookies(context.Background(), dbPath, server.URL)
 	if err != nil {
 		t.Fatalf("load cookies: %v", err)
@@ -217,13 +217,13 @@ func TestLoadCookiesSupportsLegacyNetscapeFile(t *testing.T) {
 	}
 }
 
-func writeLegacyCookie(t *testing.T, dbPath string, domain string, name string, value string) {
+func writeLegacyCookie(t *testing.T, dbPath string, domain string) {
 	t.Helper()
 	cookieDir := filepath.Join(filepath.Dir(dbPath), "cookies")
 	if err := os.MkdirAll(cookieDir, 0o700); err != nil {
 		t.Fatalf("create cookie dir: %v", err)
 	}
-	payload := "# Netscape HTTP Cookie File\n" + domain + "\tFALSE\t/\tFALSE\t0\t" + name + "\t" + value + "\n"
+	payload := "# Netscape HTTP Cookie File\n" + domain + "\tFALSE\t/\tFALSE\t0\tsession\tfixture-cookie\n"
 	if err := os.WriteFile(filepath.Join(cookieDir, trackerName+".txt"), []byte(payload), 0o600); err != nil {
 		t.Fatalf("write cookie file: %v", err)
 	}

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -107,7 +108,7 @@ func TestUploadPostsPreparedMultipartAndRetainsSubmittedTorrent(t *testing.T) {
 	}))
 	defer server.Close()
 	parsed, _ := url.Parse(server.URL)
-	writeLegacyCookie(t, dbPath, parsed.Hostname(), "session", "fixture-cookie")
+	writeLegacyCookie(t, dbPath, parsed.Hostname())
 	announceURL := server.URL + "/announce.php?passkey=fixture-passkey"
 	if err := trackers.WritePersonalizedTorrent(baseTorrentPath, preparedTorrentPath, announceURL, "", sourceFlag); err != nil {
 		t.Fatalf("prepare tracker torrent: %v", err)
@@ -192,7 +193,7 @@ func TestDryRunReportsInvalidAnnounceWithoutSubmission(t *testing.T) {
 	mediaPath := filepath.Join(tmp, "Example.Release.2026.mkv")
 	torrentPath := filepath.Join(tmp, "prepared.torrent")
 	createTestTorrent(t, mediaPath, torrentPath)
-	writeLegacyCookie(t, dbPath, "nethd.org", "session", "fixture-cookie")
+	writeLegacyCookie(t, dbPath, "nethd.org")
 	meta := api.UploadSubject{
 		SourcePath:  mediaPath,
 		TorrentPath: torrentPath,
@@ -206,7 +207,7 @@ func TestDryRunReportsInvalidAnnounceWithoutSubmission(t *testing.T) {
 	if failure != nil {
 		t.Fatalf("prepare dry run: %v", failure)
 	}
-	if preview := plan.DryRun(); preview.Status != "blocked" || preview.Message != announcePasskeyMessage {
+	if preview := plan.DryRun(); preview.Status != "blocked" || preview.Message != announceQueryValueMessage {
 		t.Fatalf("dry-run preview = %#v", preview)
 	}
 	if _, err := plan.Submit(context.Background()); !errors.Is(err, trackers.ErrPlanNotSubmittable) {
@@ -231,22 +232,22 @@ func createTestTorrent(t *testing.T, sourcePath string, torrentPath string) {
 func readUploadRequest(request *http.Request) (map[string]string, []byte, string, error) {
 	reader, err := request.MultipartReader()
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, "", fmt.Errorf("read upload multipart body: %w", err)
 	}
 	fields := map[string]string{}
 	var torrentBytes []byte
 	contentType := ""
 	for {
 		part, err := reader.NextPart()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			return nil, nil, "", err
+			return nil, nil, "", fmt.Errorf("read next upload multipart part: %w", err)
 		}
 		payload, err := io.ReadAll(part)
 		if err != nil {
-			return nil, nil, "", err
+			return nil, nil, "", fmt.Errorf("read upload multipart part: %w", err)
 		}
 		if part.FileName() != "" {
 			if part.FormName() == "file" {

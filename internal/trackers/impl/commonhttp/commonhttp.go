@@ -340,10 +340,14 @@ func createMultipartFilePart(writer *multipart.Writer, fieldName string, fileNam
 		}
 	}
 
-	return writer.CreatePart(textproto.MIMEHeader{
+	part, err := writer.CreatePart(textproto.MIMEHeader{
 		"Content-Disposition": {fmt.Sprintf(`form-data; name="%s"; filename="%s"`, escapedFieldName, escapedFileName)},
 		"Content-Type":        {mediaType},
 	})
+	if err != nil {
+		return nil, fmt.Errorf("create multipart file part: %w", err)
+	}
+	return part, nil
 }
 
 func escapeMultipartDispositionValue(value string) (string, error) {
