@@ -52,7 +52,7 @@ func uploadUnit3D(ctx context.Context, req trackers.UploadRequest) (api.UploadSu
 		logger.Errorf("trackers: %s upload aborted: %v", trackerName, err)
 		return api.UploadSummary{}, err
 	}
-	if !req.Meta.ValidMediaInfoSettings {
+	if !unit3dmeta.AllowsMissingMediaInfoEncodeSettings(trackerName) && !req.Meta.ValidMediaInfoSettings {
 		err := fmt.Errorf("trackers: %s mediainfo missing required fields", trackerName)
 		logger.Errorf("trackers: %s upload aborted: %v", trackerName, err)
 		return api.UploadSummary{}, err
@@ -360,7 +360,7 @@ func buildUploadDryRunUnit3D(ctx context.Context, req trackers.UploadRequest) (a
 	if apiKey == "" {
 		return api.TrackerDryRunEntry{}, fmt.Errorf("trackers: %s missing api_key", trackerName)
 	}
-	if !req.Meta.ValidMediaInfoSettings {
+	if !unit3dmeta.AllowsMissingMediaInfoEncodeSettings(trackerName) && !req.Meta.ValidMediaInfoSettings {
 		return api.TrackerDryRunEntry{}, fmt.Errorf("trackers: %s mediainfo missing required fields", trackerName)
 	}
 

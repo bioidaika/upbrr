@@ -143,6 +143,25 @@ func TestEvaluateRulesUnit3DAllowsValidMediaInfoSettings(t *testing.T) {
 	}
 }
 
+func TestEvaluateRulesVMFAllowsMissingMediaInfoSettings(t *testing.T) {
+	meta := api.PreparedMetadata{ValidMediaInfoSettings: false}
+	failures := evaluateNonMetadataRulesForTest(context.Background(), " vmf ", meta)
+	if hasMISettingsFailure(failures) {
+		t.Fatalf("did not expect require_valid_mi_setting failure for VMF, got %#v", failures)
+	}
+}
+
+func TestEvaluateRulesVMFStillRequiresTMDBMetadata(t *testing.T) {
+	meta := api.PreparedMetadata{ValidMediaInfoSettings: false}
+	failures := EvaluateRules(context.Background(), "VMF", meta, nil)
+	if _, ok := findRuleFailure(failures, "require_metadata_id"); !ok {
+		t.Fatalf("expected VMF TMDB metadata failure, got %#v", failures)
+	}
+	if hasMISettingsFailure(failures) {
+		t.Fatalf("did not expect VMF MediaInfo settings failure, got %#v", failures)
+	}
+}
+
 func TestEvaluateRulesNonUnit3DOptInMediaInfoSettings(t *testing.T) {
 	// BHD is not a UNIT3D-upload tracker but opts in via its RuleSet, so the
 	// per-tracker flag must still be honored.

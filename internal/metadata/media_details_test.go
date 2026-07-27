@@ -1222,6 +1222,57 @@ func TestRefreshPreparedMetadataNormalizesStaleMISettingsForNonEncodes(t *testin
 	}
 }
 
+func TestRefreshPreparedMetadataAppliesMediaInfoSettingsPolicyPerTracker(t *testing.T) {
+	svc := NewService(&fakeRepo{}, WithConfig(config.Config{}))
+	sourcePath := filepath.Join("media", "example.mkv")
+	meta := api.PreparedMetadata{
+		SourcePath:             sourcePath,
+		Trackers:               []string{"VMF", "AITHER"},
+		Type:                   "ENCODE",
+		VideoCodec:             "H.265",
+		ValidMediaInfo:         true,
+		ValidMediaInfoSettings: false,
+		AudioLanguages:         []string{"English"},
+		ExternalIDs: api.ExternalIDs{
+			SourcePath: sourcePath,
+			Category:   "MOVIE",
+			TMDBID:     123,
+		},
+		ExternalMetadata: api.ExternalMetadata{
+			SourcePath: sourcePath,
+			TMDB: &api.TMDBMetadata{
+				TMDBID: 123,
+				Title:  "Example Release",
+			},
+		},
+		TrackerRuleFailures: map[string][]api.RuleFailure{
+			"VMF": {{Rule: "require_valid_mi_setting", Reason: "stale failure"}},
+		},
+	}
+
+	refreshed, err := svc.RefreshPreparedMetadata(context.Background(), meta)
+	if err != nil {
+		t.Fatalf("refresh prepared metadata: %v", err)
+	}
+	if refreshed.ValidMediaInfoSettings {
+		t.Fatal("expected genuine encode to retain invalid MediaInfo settings state")
+	}
+	hasSettingsFailure := func(tracker string) bool {
+		for _, failure := range refreshed.TrackerRuleFailures[tracker] {
+			if failure.Rule == "require_valid_mi_setting" {
+				return true
+			}
+		}
+		return false
+	}
+	if hasSettingsFailure("VMF") {
+		t.Fatalf("expected stale VMF settings failure cleared, got %#v", refreshed.TrackerRuleFailures["VMF"])
+	}
+	if !hasSettingsFailure("AITHER") {
+		t.Fatalf("expected AITHER settings failure retained, got %#v", refreshed.TrackerRuleFailures["AITHER"])
+	}
+}
+
 func TestAudioFromMediaUsesChannelsOriginalWhenPresent(t *testing.T) {
 	doc := mustParseMediaInfoDoc(`{"media":{"track":[{"@type":"General"},{"@type":"Audio","Format":"AC-3","Channels":"8 / 6","Channels_Original":"6","ChannelLayout":"L R C LFE Ls Rs","StreamOrder":"1"}]}}`)
 	audio, channels, _ := audioFromMedia(api.PreparedMetadata{}, doc, nil)

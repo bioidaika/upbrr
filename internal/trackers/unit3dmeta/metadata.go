@@ -77,3 +77,9 @@ func IsKnown(tracker string) bool {
 	_, ok := BaseURL(tracker)
 	return ok
 }
+
+// AllowsMissingMediaInfoEncodeSettings reports whether tracker accepts encode
+// uploads whose MediaInfo text omits the encode settings fields.
+func AllowsMissingMediaInfoEncodeSettings(tracker string) bool {
+	return strings.EqualFold(strings.TrimSpace(tracker), "VMF")
+}

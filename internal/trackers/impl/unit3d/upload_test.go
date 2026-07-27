@@ -52,6 +52,124 @@ func (l *captureUnit3DLogger) containsWarning(value string) bool {
 	return false
 }
 
+func newMediaInfoSettingsUploadRequest(t *testing.T, tracker string) trackers.UploadRequest {
+	t.Helper()
+
+	tempDir := t.TempDir()
+	mediaInfoPath := filepath.Join(tempDir, "mediainfo.txt")
+	if err := os.WriteFile(mediaInfoPath, []byte("General\nComplete name: Example Release"), 0o600); err != nil {
+		t.Fatalf("write MediaInfo fixture: %v", err)
+	}
+	torrentPath := filepath.Join(tempDir, "example.torrent")
+	if err := os.WriteFile(torrentPath, []byte("torrent"), 0o600); err != nil {
+		t.Fatalf("write torrent fixture: %v", err)
+	}
+
+	return trackers.UploadRequest{
+		Tracker: tracker,
+		TrackerConfig: config.TrackerConfig{
+			APIKey: "test-key",
+		},
+		Meta: api.PreparedMetadata{
+			ReleaseName:            "Example.Release.2026.1080p.BluRay.x264-GRP",
+			TorrentPath:            torrentPath,
+			MediaInfoTextPath:      mediaInfoPath,
+			ValidMediaInfoSettings: false,
+			Type:                   "ENCODE",
+			Source:                 "BluRay",
+			ExternalIDs: api.ExternalIDs{
+				Category: "MOVIE",
+				TMDBID:   123,
+			},
+			Release: api.ReleaseInfo{
+				Category:   "MOVIE",
+				Type:       "ENCODE",
+				Source:     "BluRay",
+				Resolution: "1080p",
+			},
+		},
+		Assets: &trackers.DescriptionAssets{
+			Description: "description",
+			Final:       true,
+		},
+	}
+}
+
+func TestBuildUploadDryRunUnit3DMediaInfoSettingsPolicy(t *testing.T) {
+	t.Run("VMF allows missing encode settings", func(t *testing.T) {
+		req := newMediaInfoSettingsUploadRequest(t, " vmf ")
+		entry, err := buildUploadDryRunUnit3D(context.Background(), req)
+		if err != nil {
+			t.Fatalf("build VMF dry-run: %v", err)
+		}
+		if entry.Status != "ready" {
+			t.Fatalf("expected VMF dry-run ready, got %#v", entry)
+		}
+		if strings.TrimSpace(entry.Payload["mediainfo"]) == "" {
+			t.Fatal("expected VMF dry-run to retain MediaInfo payload")
+		}
+	})
+
+	t.Run("other Unit3D trackers still require encode settings", func(t *testing.T) {
+		req := newMediaInfoSettingsUploadRequest(t, "AITHER")
+		_, err := buildUploadDryRunUnit3D(context.Background(), req)
+		if err == nil || !strings.Contains(err.Error(), "mediainfo missing required fields") {
+			t.Fatalf("expected AITHER MediaInfo settings error, got %v", err)
+		}
+	})
+
+	t.Run("VMF still requires MediaInfo text", func(t *testing.T) {
+		req := newMediaInfoSettingsUploadRequest(t, "VMF")
+		req.Meta.MediaInfoTextPath = ""
+		_, err := buildUploadDryRunUnit3D(context.Background(), req)
+		if err == nil || !strings.Contains(err.Error(), "MediaInfo is empty") {
+			t.Fatalf("expected VMF missing MediaInfo error, got %v", err)
+		}
+	})
+}
+
+func TestUploadUnit3DMediaInfoSettingsPolicy(t *testing.T) {
+	tests := []struct {
+		name          string
+		tracker       string
+		wantUploaded  int
+		wantHTTPCalls int32
+		wantGateErr   bool
+	}{
+		{name: "VMF allows missing encode settings", tracker: "VMF", wantUploaded: 1, wantHTTPCalls: 1},
+		{name: "other Unit3D trackers still require encode settings", tracker: "AITHER", wantHTTPCalls: 0, wantGateErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var requestCalls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				requestCalls.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = fmt.Fprint(w, `{"success":true,"data":"123"}`)
+			}))
+			t.Cleanup(server.Close)
+
+			req := newMediaInfoSettingsUploadRequest(t, tt.tracker)
+			req.TrackerConfig.URL = server.URL
+			summary, err := uploadUnit3D(context.Background(), req)
+			if tt.wantGateErr {
+				if err == nil || !strings.Contains(err.Error(), "mediainfo missing required fields") {
+					t.Fatalf("expected %s MediaInfo settings error, got %v", tt.tracker, err)
+				}
+			} else if err != nil {
+				t.Fatalf("upload to %s: %v", tt.tracker, err)
+			}
+			if summary.Uploaded != tt.wantUploaded {
+				t.Fatalf("uploaded=%d, want %d", summary.Uploaded, tt.wantUploaded)
+			}
+			if got := requestCalls.Load(); got != tt.wantHTTPCalls {
+				t.Fatalf("HTTP calls=%d, want %d", got, tt.wantHTTPCalls)
+			}
+		})
+	}
+}
+
 func TestResolveUnit3DCategory(t *testing.T) {
 	tests := []struct {
 		name string
