@@ -2408,6 +2408,12 @@
               "type": "string"
             }
           },
+          "AudioTitles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "BitDepth": {
             "type": "string"
           },
@@ -2482,6 +2488,7 @@
           "Anime",
           "Audio",
           "AudioLanguages",
+          "AudioTitles",
           "BitDepth",
           "Channels",
           "Commentary",

@@ -608,6 +608,7 @@ export type MediaFacts = Readonly<{
   Anime: boolean;
   Audio: string;
   AudioLanguages: readonly string[];
+  AudioTitles: readonly string[];
   BitDepth: string;
   Channels: string;
   Commentary: boolean;
