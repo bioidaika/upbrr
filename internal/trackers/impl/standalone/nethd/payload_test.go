@@ -22,7 +22,7 @@ func TestBuildPayloadMatchesNetHDForm(t *testing.T) {
 		Release:           api.ReleaseInfo{Year: 2026, Resolution: "2160p"},
 		Identity: api.ExternalIdentity{
 			TMDBID:   123456,
-			IMDBID:   1234567,
+			IMDBID:   456,
 			Category: api.CanonicalCategoryTV,
 		},
 		ProviderMetadata: api.SourceScopedMetadata{TMDB: &api.TMDBMetadata{
@@ -42,7 +42,7 @@ func TestBuildPayloadMatchesNetHDForm(t *testing.T) {
 		"subcategory": "550",
 		"source":      "410",
 		"standard":    "419",
-		"url":         "https://www.imdb.com/title/tt1234567/",
+		"url":         "https://www.imdb.com/title/tt0000456/",
 		"descr":       "description",
 		"team_sel":    "0",
 	}

@@ -410,7 +410,38 @@ func runCLIWorkflowInteractive(
 		}
 		preview := cliWorkflowMetadataPreview(session.current)
 		printMetadataPreview(preview, currentOpts.Debug)
-		if currentOpts.interactionMode() == api.InteractionModeUnattended {
+		interactionMode := currentOpts.interactionMode()
+		if nameErr := cliWorkflowReleaseNameError(session.current, interactionMode); nameErr != nil {
+			if interactionMode == api.InteractionModeUnattended {
+				return nameErr
+			}
+			fmt.Printf("\n%s\n", nameErr)
+			editArgs, promptErr := promptLine(
+				reader,
+				"Input required correction args (for example, --source BluRay when the medium is Blu-ray): ",
+			)
+			if promptErr != nil {
+				return promptErr
+			}
+			if strings.TrimSpace(editArgs) == "" || strings.EqualFold(strings.TrimSpace(editArgs), "continue") {
+				fmt.Println("A non-empty upload name is required; enter correction args before continuing.")
+				continue
+			}
+			editTokens, splitErr := splitInteractiveCLIArgs(editArgs)
+			if splitErr != nil {
+				fmt.Printf("Invalid override args: %v\n", splitErr)
+				continue
+			}
+			nextArgs := append(append([]string(nil), currentArgs...), editTokens...)
+			nextOpts, nextVisited, _, parseErr := parseCLIOptions(nextArgs)
+			if parseErr != nil {
+				fmt.Printf("Invalid override args: %v\n", parseErr)
+				continue
+			}
+			currentArgs, currentOpts, currentVisited = nextArgs, nextOpts, nextVisited
+			continue
+		}
+		if interactionMode == api.InteractionModeUnattended {
 			break
 		}
 		confirmed, promptErr := promptYesNo(reader, "Metadata correct? [Y/n]: ", true)
@@ -442,6 +473,39 @@ func runCLIWorkflowInteractive(
 	}
 	_, err = session.complete(ctx, currentOpts.Debug, reader, cfg, logger)
 	return err
+}
+
+func cliWorkflowReleaseNameError(current releaseworkflow.CommandResult, interactionMode api.InteractionMode) error {
+	if current.Release == nil || strings.TrimSpace(current.Release.Release.Naming.ReleaseName) != "" {
+		return nil
+	}
+
+	missing := make([]string, 0, len(current.Release.Release.Assessments.Naming.Missing))
+	seen := make(map[string]struct{}, len(current.Release.Release.Assessments.Naming.Missing))
+	for _, requirement := range current.Release.Release.Assessments.Naming.Missing {
+		field := strings.TrimSpace(string(requirement))
+		if field == "" {
+			continue
+		}
+		if _, exists := seen[field]; exists {
+			continue
+		}
+		seen[field] = struct{}{}
+		missing = append(missing, field)
+	}
+
+	message := "upload name is empty because required naming metadata is incomplete"
+	if len(missing) > 0 {
+		message = fmt.Sprintf("upload name is empty because required naming metadata is missing: %s", strings.Join(missing, ", "))
+	}
+	message += "; provide correction args before continuing"
+	if slices.Contains(missing, "source") {
+		message += " (for example, --source BluRay when the medium is Blu-ray)"
+	}
+	if interactionMode == api.InteractionModeUnattended {
+		message = "unattended mode cannot continue: " + message
+	}
+	return errors.New("upbrr: " + message)
 }
 
 func cliWorkflowMetadataPreview(current releaseworkflow.CommandResult) api.MetadataPreview {

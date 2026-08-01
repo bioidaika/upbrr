@@ -252,6 +252,84 @@ func TestCompositeUploadAllTrackersRemoved(t *testing.T) {
 	}
 }
 
+func TestCompositeNoEligibleTrackersFailureReportsMissingNamingMetadata(t *testing.T) {
+	t.Parallel()
+
+	current := compositeNameRequiredCurrent("source", "year", "source")
+	failure := compositeNoEligibleTrackersFailure(current, api.OperationKindUploadExecute)
+	if failure.Code != api.OperationFailureMissingPrerequisite ||
+		failure.Operation != api.OperationKindUploadExecute ||
+		failure.Recovery != api.OperationRecoveryReprepare {
+		t.Fatalf("name-required failure = %#v", failure)
+	}
+	for _, expected := range []string{"source", "year", "Provide the missing metadata", "reprepare", "retry"} {
+		if !strings.Contains(failure.Message, expected) {
+			t.Fatalf("name-required failure message %q missing %q", failure.Message, expected)
+		}
+	}
+	if strings.Count(failure.Message, "source") != 1 {
+		t.Fatalf("name-required failure message did not deduplicate fields: %q", failure.Message)
+	}
+}
+
+func TestCompositeNoEligibleTrackersFailureKeepsAuthenticationPrecedence(t *testing.T) {
+	t.Parallel()
+
+	current := compositeNameRequiredCurrent("source")
+	current.Preflight = &api.TrackerPreflightAssessment{}
+	for _, projection := range current.Projections.Projections {
+		current.Preflight.Results = append(current.Preflight.Results, api.TrackerPreflightResult{
+			TrackerID: projection.TrackerID,
+			Failures: []api.WorkflowFailure{{
+				Failure: api.OperationFailure{Code: api.OperationFailureTrackerAuthRequired},
+			}},
+		})
+	}
+
+	failure := compositeNoEligibleTrackersFailure(current, api.OperationKindUploadExecute)
+	if failure.Code != api.OperationFailureNoEligibleTrackers ||
+		failure.Recovery != api.OperationRecoveryAuthenticateTrackers ||
+		!strings.Contains(failure.Message, "authentication") {
+		t.Fatalf("auth-priority failure = %#v", failure)
+	}
+}
+
+func TestCompositeAllTrackerLanesRequireReleaseNameRequiresEveryProjection(t *testing.T) {
+	t.Parallel()
+
+	current := compositeNameRequiredCurrent("source")
+	current.Projections.Projections[1].PolicyDecisions[0].Code = "other_policy"
+	if missing, ok := compositeAllTrackerLanesRequireReleaseName(current); ok || missing != nil {
+		t.Fatalf("mixed projection blockers reported naming prerequisite: missing=%v ok=%t", missing, ok)
+	}
+}
+
+func compositeNameRequiredCurrent(missing ...api.NamingRequirement) CommandResult {
+	projections := []api.TrackerReleaseProjection{
+		{TrackerID: "ALPHA"},
+		{TrackerID: "BRAVO"},
+	}
+	for index := range projections {
+		projections[index].Readiness = api.ReadinessStatusBlocked
+		projections[index].PolicyDecisions = []api.TrackerPolicyDecision{{
+			Code:     "name_required",
+			Decision: "blocked",
+			Blocking: true,
+		}}
+	}
+	return CommandResult{
+		Release: &api.ReleaseSnapshot{Release: api.PreparedRelease{
+			Assessments: api.ReleaseAssessments{
+				Naming: api.NamingAssessment{
+					Status:  api.NamingStatusIncomplete,
+					Missing: append([]api.NamingRequirement(nil), missing...),
+				},
+			},
+		}},
+		Projections: &api.TrackerReleaseProjectionSet{Projections: projections},
+	}
+}
+
 func TestCompositeUploadAllAuthBlockedTerminatesNoEligible(t *testing.T) {
 	t.Parallel()
 

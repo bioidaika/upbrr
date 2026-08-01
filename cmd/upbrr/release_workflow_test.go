@@ -34,6 +34,41 @@ type cliWorkflowCoreFake struct {
 	cancelCalls    int
 }
 
+func TestCLIWorkflowReleaseNameErrorRequiresNamingCorrection(t *testing.T) {
+	t.Parallel()
+
+	current := releaseworkflow.CommandResult{Release: &api.ReleaseSnapshot{Release: api.PreparedRelease{
+		Naming: api.NamingFacts{ReleaseName: "   "},
+		Assessments: api.ReleaseAssessments{Naming: api.NamingAssessment{
+			Status:  api.NamingStatusIncomplete,
+			Missing: []api.NamingRequirement{"source", "source", " "},
+		}},
+	}}}
+
+	interactiveErr := cliWorkflowReleaseNameError(current, api.InteractionModeInteractive)
+	if interactiveErr == nil || !strings.Contains(interactiveErr.Error(), "missing: source") ||
+		!strings.Contains(interactiveErr.Error(), "--source BluRay") || strings.Contains(interactiveErr.Error(), "unattended") {
+		t.Fatalf("interactive naming error = %v", interactiveErr)
+	}
+
+	unattendedErr := cliWorkflowReleaseNameError(current, api.InteractionModeUnattended)
+	if unattendedErr == nil || !strings.Contains(unattendedErr.Error(), "unattended mode cannot continue") ||
+		!strings.Contains(unattendedErr.Error(), "missing: source") {
+		t.Fatalf("unattended naming error = %v", unattendedErr)
+	}
+}
+
+func TestCLIWorkflowReleaseNameErrorAllowsNonEmptyName(t *testing.T) {
+	t.Parallel()
+
+	current := releaseworkflow.CommandResult{Release: &api.ReleaseSnapshot{Release: api.PreparedRelease{
+		Naming: api.NamingFacts{ReleaseName: "Example.Release.2026.1080p.BluRay.REMUX.AVC-GRP"},
+	}}}
+	if err := cliWorkflowReleaseNameError(current, api.InteractionModeUnattended); err != nil {
+		t.Fatalf("complete release name rejected: %v", err)
+	}
+}
+
 func (f *cliWorkflowCoreFake) StartReleaseWorkflowUpload(
 	_ context.Context,
 	_ string,

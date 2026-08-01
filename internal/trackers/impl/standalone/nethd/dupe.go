@@ -18,6 +18,7 @@ import (
 
 	"github.com/autobrr/upbrr/internal/httpclient"
 	"github.com/autobrr/upbrr/internal/metadata/metautil"
+	"github.com/autobrr/upbrr/internal/providerid"
 	"github.com/autobrr/upbrr/internal/trackers/dupe"
 	"github.com/autobrr/upbrr/internal/trackers/impl/commonhttp"
 	"github.com/autobrr/upbrr/pkg/api"
@@ -56,7 +57,7 @@ func (s *duplicateSearcher) Search(ctx context.Context, meta api.DuplicateSubjec
 	var searchTerm string
 	searchArea := "4"
 	if meta.Identity.IMDBID > 0 {
-		searchTerm = fmt.Sprintf("tt%07d", meta.Identity.IMDBID)
+		searchTerm = providerid.IMDb(meta.Identity.IMDBID).Prefixed()
 	} else {
 		searchTerm = dupe.ProjectedSearchName(meta)
 		if meta.Projection == nil {

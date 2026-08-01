@@ -6,8 +6,10 @@ package metadata
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -107,9 +109,16 @@ func TestEnsureDefaultTagOverridesPreservesExistingFile(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "db.sqlite")
 	tagsPath := filepath.Join(dir, "tags.json")
+	legacyPath := filepath.Join(dir, "data", "tags.json")
 	existing := []byte(`{"Custom":{"type":"REMUX"}}`)
 	if err := os.WriteFile(tagsPath, existing, 0o600); err != nil {
 		t.Fatalf("write existing tag overrides: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(legacyPath), 0o700); err != nil {
+		t.Fatalf("mkdir legacy tag overrides: %v", err)
+	}
+	if err := os.WriteFile(legacyPath, []byte(`{"Legacy":{"type":"WEBDL"}}`), 0o600); err != nil {
+		t.Fatalf("write legacy tag overrides: %v", err)
 	}
 
 	resolvedPath, err := EnsureDefaultTagOverrides(dbPath)
@@ -126,6 +135,70 @@ func TestEnsureDefaultTagOverridesPreservesExistingFile(t *testing.T) {
 	if string(got) != string(existing) {
 		t.Fatalf("existing tag overrides were modified")
 	}
+}
+
+func TestEnsureDefaultTagOverridesMigratesLegacyFile(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "db.sqlite")
+	legacyPath := filepath.Join(dir, "data", "tags.json")
+	legacy := []byte("{\n  \"Custom\": {\"type\": \"REMUX\"}\n}\n")
+	if err := os.MkdirAll(filepath.Dir(legacyPath), 0o700); err != nil {
+		t.Fatalf("mkdir legacy tag overrides: %v", err)
+	}
+	if err := os.WriteFile(legacyPath, legacy, 0o600); err != nil {
+		t.Fatalf("write legacy tag overrides: %v", err)
+	}
+
+	tagsPath, err := ensureDefaultTagOverrides(dbPath, []byte(`{"Bundled":{}}`))
+	if err != nil {
+		t.Fatalf("ensure default tag overrides: %v", err)
+	}
+	got, err := os.ReadFile(tagsPath)
+	if err != nil {
+		t.Fatalf("read migrated tag overrides: %v", err)
+	}
+	if !bytes.Equal(got, legacy) {
+		t.Fatalf("migrated tag overrides differ from legacy bytes")
+	}
+	legacyAfter, err := os.ReadFile(legacyPath)
+	if err != nil {
+		t.Fatalf("read retained legacy tag overrides: %v", err)
+	}
+	if !bytes.Equal(legacyAfter, legacy) {
+		t.Fatal("legacy tag overrides were modified")
+	}
+}
+
+func TestEnsureDefaultTagOverridesRejectsNonRegularPaths(t *testing.T) {
+	t.Parallel()
+
+	t.Run("canonical", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.Mkdir(filepath.Join(dir, "tags.json"), 0o700); err != nil {
+			t.Fatalf("mkdir canonical tag overrides: %v", err)
+		}
+		_, err := ensureDefaultTagOverrides(filepath.Join(dir, "db.sqlite"), []byte(`{"Bundled":{}}`))
+		if err == nil || !strings.Contains(err.Error(), "not a regular file") {
+			t.Fatalf("expected non-regular canonical path error, got %v", err)
+		}
+	})
+
+	t.Run("legacy", func(t *testing.T) {
+		dir := t.TempDir()
+		legacyPath := filepath.Join(dir, "data", "tags.json")
+		if err := os.MkdirAll(legacyPath, 0o700); err != nil {
+			t.Fatalf("mkdir legacy tag overrides: %v", err)
+		}
+		_, err := ensureDefaultTagOverrides(filepath.Join(dir, "db.sqlite"), []byte(`{"Bundled":{}}`))
+		if err == nil || !strings.Contains(err.Error(), "not a regular file") {
+			t.Fatalf("expected non-regular legacy path error, got %v", err)
+		}
+		if _, statErr := os.Lstat(filepath.Join(dir, "tags.json")); !os.IsNotExist(statErr) {
+			t.Fatalf("canonical tag overrides should not be created, stat error: %v", statErr)
+		}
+	})
 }
 
 func TestEnsureDefaultTagOverridesConcurrentInitialization(t *testing.T) {
@@ -177,5 +250,54 @@ func TestEnsureDefaultTagOverridesConcurrentInitialization(t *testing.T) {
 		if !result.complete {
 			t.Fatal("concurrent initializer observed incomplete default tag overrides")
 		}
+	}
+}
+
+func TestEnsureDefaultTagOverridesConcurrentLegacyMigration(t *testing.T) {
+	t.Parallel()
+
+	const initializerCount = 32
+
+	legacy := append([]byte(`{"Legacy":{"type":"`), bytes.Repeat([]byte("L"), 256<<10)...)
+	legacy = append(legacy, []byte(`"}}`)...)
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "db.sqlite")
+	legacyPath := filepath.Join(dir, "data", "tags.json")
+	if err := os.MkdirAll(filepath.Dir(legacyPath), 0o700); err != nil {
+		t.Fatalf("mkdir legacy tag overrides: %v", err)
+	}
+	if err := os.WriteFile(legacyPath, legacy, 0o600); err != nil {
+		t.Fatalf("write legacy tag overrides: %v", err)
+	}
+
+	start := make(chan struct{})
+	results := make(chan error, initializerCount)
+	for range initializerCount {
+		go func() {
+			<-start
+			path, err := ensureDefaultTagOverrides(dbPath, []byte(`{"Bundled":{}}`))
+			if err == nil {
+				var data []byte
+				data, err = os.ReadFile(path)
+				if err == nil && !bytes.Equal(data, legacy) {
+					err = errors.New("concurrent initializer observed incomplete legacy tag overrides")
+				}
+			}
+			results <- err
+		}()
+	}
+
+	close(start)
+	for range initializerCount {
+		if err := <-results; err != nil {
+			t.Fatalf("concurrent legacy migration: %v", err)
+		}
+	}
+	legacyAfter, err := os.ReadFile(legacyPath)
+	if err != nil {
+		t.Fatalf("read retained legacy tag overrides: %v", err)
+	}
+	if !bytes.Equal(legacyAfter, legacy) {
+		t.Fatal("legacy tag overrides were modified")
 	}
 }

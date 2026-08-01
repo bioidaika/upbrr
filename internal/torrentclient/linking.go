@@ -348,10 +348,14 @@ func sourcePathForLinking(meta api.ClientSubject) (string, error) {
 }
 
 // sourcePathForQbitSavePath returns the prepared source path used for qbit
-// savepath mapping. It is intentionally lexical and does not stat the source,
-// because qbit injection can still be valid when source metadata is unavailable.
+// savepath selection and mapping. It is intentionally lexical and does not stat
+// the source, because qbit injection can still be valid when source metadata is
+// unavailable.
 func sourcePathForQbitSavePath(meta api.ClientSubject) (string, error) {
-	if len(meta.FileList) == 1 {
+	// Disc torrents retain the complete source tree even when playlist
+	// inspection produced a single selected media file. Use the source root so
+	// qBittorrent receives the parent that actually contains the torrent root.
+	if strings.TrimSpace(meta.DiscType) == "" && len(meta.FileList) == 1 {
 		if candidate := strings.TrimSpace(meta.FileList[0]); candidate != "" {
 			return absLocalPath("qbit mapping source", candidate)
 		}

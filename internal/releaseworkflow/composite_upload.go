@@ -929,8 +929,51 @@ func compositeNoEligibleTrackersFailure(current CommandResult, operation api.Ope
 	if compositeAllTrackerLanesAuthBlocked(current) {
 		failure.Message = "No selected trackers are eligible because tracker authentication is not ready. Resolve authentication, then restart the upload workflow."
 		failure.Recovery = api.OperationRecoveryAuthenticateTrackers
+		return failure
+	}
+	if missing, ok := compositeAllTrackerLanesRequireReleaseName(current); ok {
+		failure.Code = api.OperationFailureMissingPrerequisite
+		failure.Message = fmt.Sprintf(
+			"Release naming is incomplete; missing required metadata fields: %s. Provide the missing metadata, reprepare the release, then retry the upload.",
+			strings.Join(missing, ", "),
+		)
+		failure.Recovery = api.OperationRecoveryReprepare
 	}
 	return failure
+}
+
+func compositeAllTrackerLanesRequireReleaseName(current CommandResult) ([]string, bool) {
+	if current.Release == nil || current.Projections == nil || len(current.Projections.Projections) == 0 {
+		return nil, false
+	}
+	naming := current.Release.Release.Assessments.Naming
+	if naming.Status != api.NamingStatusIncomplete {
+		return nil, false
+	}
+	for _, projection := range current.Projections.Projections {
+		if projection.Readiness != api.ReadinessStatusBlocked || !slices.ContainsFunc(
+			projection.PolicyDecisions,
+			func(decision api.TrackerPolicyDecision) bool {
+				return decision.Blocking && strings.TrimSpace(decision.Code) == "name_required"
+			},
+		) {
+			return nil, false
+		}
+	}
+	missing := make([]string, 0, len(naming.Missing))
+	seen := make(map[string]struct{}, len(naming.Missing))
+	for _, requirement := range naming.Missing {
+		field := strings.TrimSpace(string(requirement))
+		if field == "" {
+			continue
+		}
+		if _, ok := seen[field]; ok {
+			continue
+		}
+		seen[field] = struct{}{}
+		missing = append(missing, field)
+	}
+	return missing, len(missing) > 0
 }
 
 func compositeAllTrackerLanesAuthBlocked(current CommandResult) bool {

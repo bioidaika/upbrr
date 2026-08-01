@@ -4,13 +4,16 @@
 package imdb
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -136,6 +139,105 @@ func TestPostGraphQLReturnsGraphQLErrors(t *testing.T) {
 	if got := requestCount.Load(); got != 1 {
 		t.Fatalf("expected one request, got %d", got)
 	}
+}
+
+func TestExecuteGraphQLRequestCapsHTTPErrorPreview(t *testing.T) {
+	secret := "error-secret-value"
+	body := append([]byte("token="+secret+"\n"), bytes.Repeat([]byte("X"), maxGraphQLErrorResponseSize*2)...)
+	body = append(body, []byte("TAIL_SENTINEL")...)
+	reader := &countingReader{reader: bytes.NewReader(body)}
+	client := NewClient(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusBadGateway,
+			Body:       io.NopCloser(reader),
+			Header:     make(http.Header),
+		}, nil
+	})}, nil)
+
+	_, err := client.executeGraphQLRequest(context.Background(), http.MethodGet, graphQLRequest{})
+	if err == nil {
+		t.Fatal("expected HTTP error")
+	}
+	message := err.Error()
+	if !strings.Contains(message, "imdb: http 502:") || !strings.Contains(message, "token=[REDACTED]") {
+		t.Fatalf("unexpected HTTP error summary")
+	}
+	if strings.Contains(message, secret) {
+		t.Fatal("HTTP error leaked a secret")
+	}
+	if strings.Contains(message, "TAIL_SENTINEL") {
+		t.Fatal("HTTP error included bytes beyond the preview limit")
+	}
+	if !strings.Contains(message, "[truncated]") {
+		t.Fatal("HTTP error did not report truncation")
+	}
+	if len(message) > maxGraphQLErrorResponseSize+64 {
+		t.Fatalf("HTTP error length %d exceeds bounded preview", len(message))
+	}
+	if reader.read != maxGraphQLErrorResponseSize+1 {
+		t.Fatalf("HTTP error body bytes read got %d want %d", reader.read, maxGraphQLErrorResponseSize+1)
+	}
+}
+
+func TestExecuteGraphQLRequestRetainsSuccessResponseLimit(t *testing.T) {
+	t.Run("success body may exceed error preview limit", func(t *testing.T) {
+		body := bytes.Repeat([]byte("S"), maxGraphQLErrorResponseSize+1)
+		client := imdbClientWithResponse(http.StatusOK, bytes.NewReader(body))
+
+		got, err := client.executeGraphQLRequest(context.Background(), http.MethodGet, graphQLRequest{})
+		if err != nil {
+			t.Fatalf("execute GraphQL request: %v", err)
+		}
+		if !bytes.Equal(got, body) {
+			t.Fatalf("success response length got %d want %d", len(got), len(body))
+		}
+	})
+
+	t.Run("success body remains capped at 32 MiB", func(t *testing.T) {
+		body := io.LimitReader(repeatingByteReader('S'), maxGraphQLResponseSize+1)
+		client := imdbClientWithResponse(http.StatusOK, body)
+
+		_, err := client.executeGraphQLRequest(context.Background(), http.MethodGet, graphQLRequest{})
+		if err == nil || err.Error() != fmt.Sprintf("imdb: GraphQL response exceeds %d bytes", maxGraphQLResponseSize) {
+			t.Fatalf("unexpected oversized success response error: %v", err)
+		}
+	})
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
+	return f(request)
+}
+
+type countingReader struct {
+	reader io.Reader
+	read   int
+}
+
+func (r *countingReader) Read(data []byte) (int, error) {
+	n, err := r.reader.Read(data)
+	r.read += n
+	return n, err
+}
+
+type repeatingByteReader byte
+
+func (r repeatingByteReader) Read(data []byte) (int, error) {
+	for idx := range data {
+		data[idx] = byte(r)
+	}
+	return len(data), nil
+}
+
+func imdbClientWithResponse(statusCode int, body io.Reader) *Client {
+	return NewClient(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: statusCode,
+			Body:       io.NopCloser(body),
+			Header:     make(http.Header),
+		}, nil
+	})}, nil)
 }
 
 func assertIMDbGraphQLHeaders(t *testing.T, request *http.Request) {

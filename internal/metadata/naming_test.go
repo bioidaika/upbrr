@@ -66,6 +66,41 @@ func TestBuildReleaseNameMovieBareWebEncodeUsesWebDLNaming(t *testing.T) {
 	}
 }
 
+func TestBuildReleaseNameMovieRemuxWithoutSourceReportsMissingSource(t *testing.T) {
+	result := BuildReleaseName(api.ReleaseNameRequest{
+		Category:   "MOVIE",
+		Type:       "REMUX",
+		Title:      "Example Movie",
+		Year:       2026,
+		Resolution: "1080p",
+	}, api.NopLogger{})
+
+	if result.Name != "" || result.NameNoTag != "" || result.CleanName != "" {
+		t.Fatalf("expected missing-source REMUX to keep an empty name, got %+v", result)
+	}
+	if len(result.MissingFields) != 1 || result.MissingFields[0] != "source" {
+		t.Fatalf("expected missing source field, got %v", result.MissingFields)
+	}
+}
+
+func TestBuildReleaseNameTVRemuxWithoutSourceReportsMissingSource(t *testing.T) {
+	result := BuildReleaseName(api.ReleaseNameRequest{
+		Category:   "TV",
+		Type:       "REMUX",
+		Title:      "Example Show",
+		Season:     "S01",
+		Resolution: "1080p",
+		Source:     "  ",
+	}, api.NopLogger{})
+
+	if result.Name != "" || result.NameNoTag != "" || result.CleanName != "" {
+		t.Fatalf("expected missing-source REMUX to keep an empty name, got %+v", result)
+	}
+	if len(result.MissingFields) != 1 || result.MissingFields[0] != "source" {
+		t.Fatalf("expected missing source field, got %v", result.MissingFields)
+	}
+}
+
 func TestBuildReleaseNameHybridEdition(t *testing.T) {
 	result := BuildReleaseName(api.ReleaseNameRequest{
 		Category:    "MOVIE",

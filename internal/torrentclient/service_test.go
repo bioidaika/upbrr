@@ -439,6 +439,158 @@ func TestInjectQbitClientUsesPathMappingSavePathWithoutSourceStat(t *testing.T) 
 	}
 }
 
+func TestInjectQbitClientUsesSingleFileSourceParentWithoutPathMapping(t *testing.T) {
+	t.Parallel()
+
+	server, capture := newQbitAddCaptureServer(t)
+	root := t.TempDir()
+	releaseDir := filepath.Join(root, "Fixture.Title.2024")
+	if err := os.MkdirAll(releaseDir, 0o700); err != nil {
+		t.Fatalf("mkdir release: %v", err)
+	}
+	source := filepath.Join(releaseDir, "video.mkv")
+	if err := os.WriteFile(source, []byte("media"), 0o600); err != nil {
+		t.Fatalf("write source: %v", err)
+	}
+	torrentPath := filepath.Join(root, "sample.torrent")
+	if err := os.WriteFile(torrentPath, []byte("data"), 0o600); err != nil {
+		t.Fatalf("write torrent: %v", err)
+	}
+
+	svc := NewService(config.Config{
+		TorrentClients: map[string]config.TorrentClientConfig{
+			"qbit": {
+				Type:     "qbit",
+				URL:      server.URL,
+				Username: "user",
+				Password: "pass",
+			},
+		},
+	}, nil)
+
+	meta := api.ClientSubject{SourcePath: source, FileList: []string{source}}
+	if err := svc.Inject(context.Background(), meta, api.TorrentResult{Path: torrentPath}); err != nil {
+		t.Fatalf("inject: %v", err)
+	}
+
+	capture.mu.Lock()
+	defer capture.mu.Unlock()
+	wantSavePath := qbitSavePath(releaseDir)
+	if capture.savePath != wantSavePath {
+		t.Fatalf("expected source savepath %q, got %q", wantSavePath, capture.savePath)
+	}
+	if capture.autoTMM != "false" {
+		t.Fatalf("expected autoTMM false, got %q", capture.autoTMM)
+	}
+}
+
+func TestInjectQbitClientUsesMultiFileSourceParentWithoutPathMapping(t *testing.T) {
+	t.Parallel()
+
+	server, capture := newQbitAddCaptureServer(t)
+	root := t.TempDir()
+	releaseDir := filepath.Join(root, "Fixture.Show.S01")
+	if err := os.MkdirAll(releaseDir, 0o700); err != nil {
+		t.Fatalf("mkdir release: %v", err)
+	}
+	first := filepath.Join(releaseDir, "Fixture.Show.S01E01.mkv")
+	second := filepath.Join(releaseDir, "Fixture.Show.S01E02.mkv")
+	for _, source := range []string{first, second} {
+		if err := os.WriteFile(source, []byte("media"), 0o600); err != nil {
+			t.Fatalf("write source: %v", err)
+		}
+	}
+	torrentPath := filepath.Join(root, "sample.torrent")
+	if err := os.WriteFile(torrentPath, []byte("data"), 0o600); err != nil {
+		t.Fatalf("write torrent: %v", err)
+	}
+
+	svc := NewService(config.Config{
+		TorrentClients: map[string]config.TorrentClientConfig{
+			"qbit": {
+				Type:     "qbit",
+				URL:      server.URL,
+				Username: "user",
+				Password: "pass",
+			},
+		},
+	}, nil)
+
+	meta := api.ClientSubject{SourcePath: releaseDir, FileList: []string{first, second}}
+	if err := svc.Inject(context.Background(), meta, api.TorrentResult{Path: torrentPath}); err != nil {
+		t.Fatalf("inject: %v", err)
+	}
+
+	capture.mu.Lock()
+	defer capture.mu.Unlock()
+	wantSavePath := qbitSavePath(root)
+	if capture.savePath != wantSavePath {
+		t.Fatalf("expected source savepath %q, got %q", wantSavePath, capture.savePath)
+	}
+}
+
+func TestInjectQbitClientRejectsUnmappedSourceWithConfiguredPathMapping(t *testing.T) {
+	t.Parallel()
+
+	server, capture := newQbitAddCaptureServer(t)
+	root := t.TempDir()
+	source := filepath.Join(root, "outside", "Fixture.Title.2024.mkv")
+	torrentPath := filepath.Join(root, "sample.torrent")
+	if err := os.WriteFile(torrentPath, []byte("data"), 0o600); err != nil {
+		t.Fatalf("write torrent: %v", err)
+	}
+
+	svc := NewService(config.Config{
+		TorrentClients: map[string]config.TorrentClientConfig{
+			"qbit": {
+				Type:       "qbit",
+				URL:        server.URL,
+				Username:   "user",
+				Password:   "pass",
+				LocalPath:  config.StringList{filepath.Join(root, "mapped")},
+				RemotePath: config.StringList{"/remote/media"},
+			},
+		},
+	}, nil)
+
+	meta := api.ClientSubject{SourcePath: source, FileList: []string{source}}
+	err := svc.Inject(context.Background(), meta, api.TorrentResult{Path: torrentPath})
+	if !errors.Is(err, internalerrors.ErrInvalidInput) {
+		t.Fatalf("expected invalid input for unmapped source, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "outside configured local_path roots") {
+		t.Fatalf("expected explicit mapping error, got %v", err)
+	}
+
+	capture.mu.Lock()
+	defer capture.mu.Unlock()
+	if capture.addCalls != 0 {
+		t.Fatalf("expected mapping failure to prevent qBittorrent add, got %d call(s)", capture.addCalls)
+	}
+}
+
+func TestSourcePathForQbitSavePathUsesDiscRootBeforeSingleFile(t *testing.T) {
+	t.Parallel()
+
+	releaseDir := filepath.Join(t.TempDir(), "Fixture.Title.2024.COMPLETE.BLURAY")
+	stream := filepath.Join(releaseDir, "BDMV", "STREAM", "00001.m2ts")
+	got, err := sourcePathForQbitSavePath(api.ClientSubject{
+		SourcePath: releaseDir,
+		FileList:   []string{stream},
+		DiscType:   "BDMV",
+	})
+	if err != nil {
+		t.Fatalf("source path: %v", err)
+	}
+	want, err := filepath.Abs(releaseDir)
+	if err != nil {
+		t.Fatalf("absolute release path: %v", err)
+	}
+	if got != want {
+		t.Fatalf("expected disc source root %q, got %q", want, got)
+	}
+}
+
 func TestMappedRemotePathPreservesBlankPathPairAlignment(t *testing.T) {
 	t.Parallel()
 
@@ -888,6 +1040,10 @@ func TestInjectQbitClientURLLinkingFallsBackWithoutStaging(t *testing.T) {
 	if capture.addCalls != 1 {
 		t.Fatalf("expected one qbit add attempt, got %d", capture.addCalls)
 	}
+	wantSavePath := qbitSavePath(filepath.Dir(source))
+	if capture.savePath != wantSavePath {
+		t.Fatalf("expected source savepath %q, got %q", wantSavePath, capture.savePath)
+	}
 	if capture.skipChecking != "true" {
 		t.Fatalf("expected URL fallback to skip hash checking, got skip_checking=%q", capture.skipChecking)
 	}
@@ -940,8 +1096,9 @@ func TestInjectQbitClientInvalidLinkPlanFallbackSkipsHashCheck(t *testing.T) {
 
 	capture.mu.Lock()
 	defer capture.mu.Unlock()
-	if capture.savePath != "" {
-		t.Fatalf("expected original-path fallback, got savepath %q", capture.savePath)
+	wantSavePath := qbitSavePath(filepath.Dir(source))
+	if capture.savePath != wantSavePath {
+		t.Fatalf("expected source savepath %q, got %q", wantSavePath, capture.savePath)
 	}
 	if capture.skipChecking != "true" {
 		t.Fatalf("expected fallback to skip hash checking, got skip_checking=%q", capture.skipChecking)
@@ -1259,8 +1416,9 @@ func TestInjectQbitClientFailedLinkPlanFallbackSkipsHashCheck(t *testing.T) {
 	if capture.addCalls != 1 {
 		t.Fatalf("expected one qbit add attempt, got %d", capture.addCalls)
 	}
-	if capture.savePath != "" {
-		t.Fatalf("expected original-path fallback, got savepath %q", capture.savePath)
+	wantSavePath := qbitSavePath(filepath.Dir(source))
+	if capture.savePath != wantSavePath {
+		t.Fatalf("expected source savepath %q, got %q", wantSavePath, capture.savePath)
 	}
 	if capture.skipChecking != "true" {
 		t.Fatalf("expected failed-link fallback to skip hash checking, got skip_checking=%q", capture.skipChecking)

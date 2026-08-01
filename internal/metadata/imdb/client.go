@@ -27,11 +27,12 @@ import (
 )
 
 const (
-	defaultBaseURL         = "https://caching.graphql.imdb.com/"
-	imdbOrigin             = "https://www.imdb.com"
-	imdbClientName         = "imdb-web-next-localized"
-	imdbUserCountry        = "US"
-	maxGraphQLResponseSize = 32 << 20
+	defaultBaseURL              = "https://caching.graphql.imdb.com/"
+	imdbOrigin                  = "https://www.imdb.com"
+	imdbClientName              = "imdb-web-next-localized"
+	imdbUserCountry             = "US"
+	maxGraphQLResponseSize      = 32 << 20
+	maxGraphQLErrorResponseSize = 64 << 10
 )
 
 // Client queries IMDb's public GraphQL endpoint for title, search, and episode
@@ -684,6 +685,22 @@ func (c *Client) executeGraphQLRequest(ctx context.Context, method string, paylo
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		responseBody, err := io.ReadAll(io.LimitReader(resp.Body, maxGraphQLErrorResponseSize+1))
+		if err != nil {
+			return nil, fmt.Errorf("imdb: read GraphQL response: %w", err)
+		}
+		truncated := len(responseBody) > maxGraphQLErrorResponseSize
+		if truncated {
+			responseBody = responseBody[:maxGraphQLErrorResponseSize]
+		}
+		return nil, fmt.Errorf(
+			"imdb: http %d: %s",
+			resp.StatusCode,
+			graphQLHTTPErrorPreview(responseBody, truncated),
+		)
+	}
+
 	responseBody, err := io.ReadAll(io.LimitReader(resp.Body, maxGraphQLResponseSize+1))
 	if err != nil {
 		return nil, fmt.Errorf("imdb: read GraphQL response: %w", err)
@@ -691,15 +708,29 @@ func (c *Client) executeGraphQLRequest(ctx context.Context, method string, paylo
 	if len(responseBody) > maxGraphQLResponseSize {
 		return nil, fmt.Errorf("imdb: GraphQL response exceeds %d bytes", maxGraphQLResponseSize)
 	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf(
-			"imdb: http %d: %s",
-			resp.StatusCode,
-			strings.TrimSpace(redaction.RedactValue(string(responseBody), nil)),
-		)
-	}
 
 	return responseBody, nil
+}
+
+func graphQLHTTPErrorPreview(responseBody []byte, truncated bool) string {
+	preview := strings.TrimSpace(redaction.RedactValue(string(responseBody), nil))
+	if len(preview) > maxGraphQLErrorResponseSize {
+		preview = preview[:maxGraphQLErrorResponseSize]
+		truncated = true
+	}
+	if !truncated {
+		return preview
+	}
+
+	const marker = " [truncated]"
+	limit := maxGraphQLErrorResponseSize - len(marker)
+	if len(preview) > limit {
+		preview = preview[:limit]
+	}
+	if preview == "" {
+		return strings.TrimSpace(marker)
+	}
+	return strings.TrimSpace(preview) + marker
 }
 
 func graphQLResponseError(operationName string, responseBody []byte) error {

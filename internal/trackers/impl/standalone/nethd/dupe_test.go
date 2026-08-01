@@ -43,14 +43,14 @@ func TestDuplicateSearchUsesIMDbAndParsesNexusLinks(t *testing.T) {
 	writeLegacyCookie(t, dbPath, parsed.Hostname())
 	deps := dupe.NewDependencies(trackerName, config.TrackerConfig{}, dbPath, server.Client(), api.NopLogger{})
 	result := newDuplicateAdapterAt(deps, server.URL).Search(context.Background(), api.DuplicateSubject{
-		Identity: api.ExternalIdentity{IMDBID: 1234567},
+		Identity: api.ExternalIdentity{IMDBID: 456},
 	})
 	if result.Disposition() != dupe.DispositionResolved {
 		t.Fatalf("search result = disposition %v code %q cause %v", result.Disposition(), result.Code(), result.Cause())
 	}
 	query := <-queryCh
 	for key, want := range map[string]string{
-		"search":      "tt1234567",
+		"search":      "tt0000456",
 		"search_area": "4",
 		"search_mode": "0",
 		"incldead":    "0",

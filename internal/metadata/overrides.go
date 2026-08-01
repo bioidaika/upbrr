@@ -118,6 +118,22 @@ func ensureDefaultTagOverrides(dbPath string, defaults []byte) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("metadata: resolve default tag overrides path: %w", err)
 	}
+	if exists, err := regularTagOverridesFileExists(tagsPath); err != nil {
+		return "", fmt.Errorf("metadata: inspect existing tag overrides: %w", err)
+	} else if exists {
+		return tagsPath, nil
+	}
+
+	payload := defaults
+	legacyPath := filepath.Join(filepath.Dir(tagsPath), "data", "tags.json")
+	if exists, err := regularTagOverridesFileExists(legacyPath); err != nil {
+		return "", fmt.Errorf("metadata: inspect legacy tag overrides: %w", err)
+	} else if exists {
+		payload, err = os.ReadFile(legacyPath)
+		if err != nil {
+			return "", fmt.Errorf("metadata: read legacy tag overrides: %w", err)
+		}
+	}
 
 	file, err := os.CreateTemp(filepath.Dir(tagsPath), ".tags-*.tmp")
 	if err != nil {
@@ -128,7 +144,7 @@ func ensureDefaultTagOverrides(dbPath string, defaults []byte) (string, error) {
 		_ = os.Remove(tempPath)
 	}()
 
-	if _, err := file.Write(defaults); err != nil {
+	if _, err := file.Write(payload); err != nil {
 		_ = file.Close()
 		return "", fmt.Errorf("metadata: write temporary default tag overrides: %w", err)
 	}
@@ -137,16 +153,31 @@ func ensureDefaultTagOverrides(dbPath string, defaults []byte) (string, error) {
 	}
 
 	if err := os.Link(tempPath, tagsPath); errors.Is(err, fs.ErrExist) {
-		info, statErr := os.Stat(tagsPath)
-		if statErr != nil {
+		if exists, statErr := regularTagOverridesFileExists(tagsPath); statErr != nil {
 			return "", fmt.Errorf("metadata: inspect existing tag overrides: %w", statErr)
+		} else if exists {
+			return tagsPath, nil
 		}
-		if !info.Mode().IsRegular() {
-			return "", fmt.Errorf("metadata: existing tag overrides path is not a regular file: %s", tagsPath)
-		}
-		return tagsPath, nil
+		return "", fmt.Errorf("metadata: existing tag overrides disappeared during initialization: %s", tagsPath)
 	} else if err != nil {
 		return "", fmt.Errorf("metadata: publish default tag overrides: %w", err)
 	}
 	return tagsPath, nil
+}
+
+// regularTagOverridesFileExists reports whether path is an existing regular
+// file without following symlinks. Non-regular entries fail closed so startup
+// cannot block on or silently replace a directory, device, pipe, or link.
+func regularTagOverridesFileExists(path string) (bool, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	if !info.Mode().IsRegular() {
+		return false, fmt.Errorf("tag overrides path is not a regular file: %s", path)
+	}
+	return true, nil
 }

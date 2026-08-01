@@ -393,6 +393,24 @@ func (s *Service) injectQbit(ctx context.Context, name string, client config.Tor
 		if mapped {
 			options.SavePath = savePath
 			logger.Debugf("clients: qbit path mapping ready client=%s save_path=%s", name, savePath)
+		} else if len(pathMappingPairs(client.LocalPath, client.RemotePath)) > 0 {
+			// A configured mapping is authoritative. Falling back to either the
+			// local source path or qBittorrent's default could target the wrong
+			// filesystem on a remote client.
+			return fmt.Errorf(
+				"clients: %s qbit path mapping: source path is outside configured local_path roots: %w",
+				name,
+				internalerrors.ErrInvalidInput,
+			)
+		} else {
+			// Without a usable mapping pair, qBittorrent is assumed to share the
+			// prepared source path with upbrr.
+			sourcePath, err := sourcePathForQbitSavePath(meta)
+			if err != nil {
+				return fmt.Errorf("clients: %s qbit source save path: %w", name, err)
+			}
+			options.SavePath = qbitSavePath(filepath.Dir(sourcePath))
+			logger.Debugf("clients: qbit source save path ready client=%s save_path=%s", name, options.SavePath)
 		}
 	}
 	if category := strings.TrimSpace(client.QbitCrossCategory); torrent.CrossSeed && category != "" {

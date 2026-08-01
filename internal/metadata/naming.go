@@ -152,6 +152,8 @@ func BuildReleaseName(req api.ReleaseNameRequest, logger api.Logger) api.Release
 				name = joinParts(title, altTitle, yearValue, edition, repack, resolution, source, videoCodec, audio)
 				missing = []string{"edition", "region", "distributor"}
 			}
+		case matchType == "REMUX" && source == "":
+			missing = []string{"source"}
 		case matchType == "REMUX" && sourceIn(source, "BluRay", "HDDVD"):
 			name = joinParts(title, altTitle, yearValue, threeD, edition, hybrid, repack, resolution, uhd, source, "REMUX", hdr, videoCodec, audio)
 			missing = []string{"edition", "description"}
@@ -202,6 +204,8 @@ func BuildReleaseName(req api.ReleaseNameRequest, logger api.Logger) api.Release
 				name = joinParts(title, altTitle, yearValue, edition, repack, resolution, source, videoCodec, audio)
 				missing = []string{"edition", "region", "distributor"}
 			}
+		case matchType == "REMUX" && source == "":
+			missing = []string{"source"}
 		case matchType == "REMUX" && sourceIn(source, "BluRay", "HDDVD"):
 			name = joinParts(
 				title,
