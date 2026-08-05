@@ -174,7 +174,7 @@ func regularTagOverridesFileExists(path string) (bool, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			return false, nil
 		}
-		return false, err
+		return false, fmt.Errorf("inspect tag overrides path: %w", err)
 	}
 	if !info.Mode().IsRegular() {
 		return false, fmt.Errorf("tag overrides path is not a regular file: %s", path)

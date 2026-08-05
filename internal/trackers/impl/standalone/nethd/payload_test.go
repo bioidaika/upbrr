@@ -30,7 +30,7 @@ func TestBuildPayloadMatchesNetHDForm(t *testing.T) {
 			Poster: "https://images.example/poster.jpg",
 		}},
 	}
-	payload, err := buildPayload(preparationInput(meta, "Example.Release.2026.2160p-GRP"), "description")
+	payload, err := buildPayload(preparationInput(t, meta), "description")
 	if err != nil {
 		t.Fatalf("build payload: %v", err)
 	}
@@ -56,11 +56,11 @@ func TestBuildPayloadMatchesNetHDForm(t *testing.T) {
 func TestBuildPayloadAllowsMissingProviderIDs(t *testing.T) {
 	t.Parallel()
 
-	payload, err := buildPayload(preparationInput(api.UploadSubject{
+	payload, err := buildPayload(preparationInput(t, api.UploadSubject{
 		ReleaseName: "Example.Release.2026.1080p-GRP",
 		Release:     api.ReleaseInfo{Year: 2026, Resolution: "1080p"},
 		Identity:    api.ExternalIdentity{Category: api.CanonicalCategoryMovie},
-	}, "Example.Release.2026.1080p-GRP"), "description")
+	}), "description")
 	if err != nil {
 		t.Fatalf("build payload: %v", err)
 	}
@@ -213,16 +213,15 @@ func TestResolveSourceAndStandardIDs(t *testing.T) {
 	}
 }
 
-func preparationInput(meta api.UploadSubject, releaseName string) trackers.PreparationInput {
-	return trackers.PreparationInput{
+func preparationInput(t *testing.T, meta api.UploadSubject) trackers.PreparationInput {
+	t.Helper()
+	input := trackers.PreparationInput{
 		Tracker: trackerName,
 		Meta:    meta,
-		Projection: &api.TrackerReleaseProjection{
-			TrackerID:         api.TrackerID(trackerName),
-			Readiness:         api.ReadinessStatusReady,
-			UploadReady:       true,
-			UploadReleaseName: releaseName,
-			DuplicateCriteria: api.TrackerDuplicateCriteria{Name: releaseName},
-		},
 	}
+	prepared, failure := trackers.PrepareInputWithReleaseNamePolicy(input, Profile().ReleaseNamePolicy)
+	if failure != nil {
+		t.Fatalf("prepare NetHD release-name projection: %v", failure)
+	}
+	return prepared
 }

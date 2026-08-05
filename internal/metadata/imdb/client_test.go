@@ -218,7 +218,10 @@ type countingReader struct {
 func (r *countingReader) Read(data []byte) (int, error) {
 	n, err := r.reader.Read(data)
 	r.read += n
-	return n, err
+	if err != nil {
+		return n, fmt.Errorf("counting reader: %w", err)
+	}
+	return n, nil
 }
 
 type repeatingByteReader byte

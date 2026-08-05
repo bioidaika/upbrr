@@ -131,7 +131,7 @@ func TestUploadPostsPreparedMultipartAndRetainsSubmittedTorrent(t *testing.T) {
 		return prepareUploadAt(ctx, req, server.URL, server.Client())
 	}
 	definition := standalone.MustNew(profile)
-	input := preparationInput(meta, meta.ReleaseName)
+	input := preparationInput(t, meta)
 	input.Intent = trackers.PreparationIntentUpload
 	input.TrackerConfig = config.TrackerConfig{AnnounceURL: announceURL}
 	input.Runtime = trackers.PreparationRuntime{DBPath: dbPath}
@@ -199,7 +199,7 @@ func TestDryRunReportsInvalidAnnounceWithoutSubmission(t *testing.T) {
 		TorrentPath: torrentPath,
 		ReleaseName: "Example.Release.2026-GRP",
 	}
-	input := preparationInput(meta, meta.ReleaseName)
+	input := preparationInput(t, meta)
 	input.Intent = trackers.PreparationIntentDryRun
 	input.Runtime = trackers.PreparationRuntime{DBPath: dbPath}
 	input.TrackerConfig = config.TrackerConfig{AnnounceURL: "https://nethd.org/announce.php"}

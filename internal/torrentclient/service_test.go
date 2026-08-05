@@ -131,6 +131,7 @@ func TestInjectQbitClient(t *testing.T) {
 	var addTags string
 	var addSkipChecking string
 	var addAutoTMM string
+	var addSavePath string
 	var fileCount int
 	errCh := make(chan error, 1)
 
@@ -155,6 +156,7 @@ func TestInjectQbitClient(t *testing.T) {
 			addTags = r.FormValue("tags")
 			addSkipChecking = r.FormValue("skip_checking")
 			addAutoTMM = r.FormValue("autoTMM")
+			addSavePath = r.FormValue("savepath")
 			if files, ok := r.MultipartForm.File["torrents"]; ok {
 				fileCount = len(files)
 			}
@@ -171,6 +173,8 @@ func TestInjectQbitClient(t *testing.T) {
 	defer server.Close()
 
 	root := t.TempDir()
+	mediaRoot := filepath.Join(root, "media")
+	sourcePath := filepath.Join(mediaRoot, "video.mkv")
 	torrentPath := filepath.Join(root, "sample.torrent")
 	if err := os.WriteFile(torrentPath, []byte("data"), 0o600); err != nil {
 		t.Fatalf("write: %v", err)
@@ -179,17 +183,19 @@ func TestInjectQbitClient(t *testing.T) {
 	svc := NewService(config.Config{
 		TorrentClients: map[string]config.TorrentClientConfig{
 			"qbit": {
-				Type:     "qbit",
-				URL:      server.URL,
-				Username: "user",
-				Password: "pass",
-				Category: "ua",
-				Tags:     []string{"tag1", "tag2"},
+				Type:       "qbit",
+				URL:        server.URL,
+				Username:   "user",
+				Password:   "pass",
+				Category:   "ua",
+				Tags:       []string{"tag1", "tag2"},
+				LocalPath:  config.StringList{""},
+				RemotePath: config.StringList{""},
 			},
 		},
 	}, nil)
 
-	if err := svc.Inject(context.Background(), api.ClientSubject{SourcePath: "video.mkv"}, api.TorrentResult{Path: torrentPath}); err != nil {
+	if err := svc.Inject(context.Background(), api.ClientSubject{SourcePath: sourcePath}, api.TorrentResult{Path: torrentPath}); err != nil {
 		t.Fatalf("inject: %v", err)
 	}
 
@@ -219,8 +225,37 @@ func TestInjectQbitClient(t *testing.T) {
 	if addAutoTMM != "false" {
 		t.Fatalf("expected autoTMM false, got %q", addAutoTMM)
 	}
+	//pathpolicy:allow qBittorrent savepath is slash-delimited API data.
+	wantSavePath := filepath.ToSlash(mediaRoot) + "/"
+	if addSavePath != wantSavePath {
+		t.Fatalf("expected source-parent savepath %q, got %q", wantSavePath, addSavePath)
+	}
 	if fileCount != 1 {
 		t.Fatalf("expected 1 torrent file, got %d", fileCount)
+	}
+}
+
+func TestInjectQbitClientRejectsMissingPreparedSourceForURLArtifact(t *testing.T) {
+	t.Parallel()
+
+	server, _ := newQbitAddCaptureServer(t)
+	svc := NewService(config.Config{
+		TorrentClients: map[string]config.TorrentClientConfig{
+			"qbit": {
+				Type:     "qbit",
+				URL:      server.URL,
+				Username: "user",
+				Password: "pass",
+			},
+		},
+	}, nil)
+
+	err := svc.Inject(context.Background(), api.ClientSubject{}, api.TorrentResult{URL: "https://tracker.example/download/1"})
+	if !errors.Is(err, internalerrors.ErrInvalidInput) {
+		t.Fatalf("expected invalid input, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "torrent artifact path or URL does not replace it") {
+		t.Fatal("expected source-versus-artifact guidance")
 	}
 }
 
